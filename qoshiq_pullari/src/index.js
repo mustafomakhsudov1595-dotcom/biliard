@@ -4,6 +4,17 @@ import { tg } from './lib.js';
 
 const ALLOWED = ['message', 'callback_query', 'poll_answer', 'my_chat_member', 'chat_join_request'];
 
+// Eski bot (telegram:run) qayta ishga tushganda deleteWebhook() chaqiradi — shuni tuzatamiz
+export async function ensureWebhook(env) {
+  if (!env.PUBLIC_URL || !env.WEBHOOK_SECRET) return;
+  const want = `${env.PUBLIC_URL}/tg/${env.WEBHOOK_SECRET}`;
+  const info = await tg(env, 'getWebhookInfo');
+  if (info.ok && info.result?.url !== want) {
+    console.warn('Webhook o\'zgargan/o\'chirilgan, qayta o\'rnatilmoqda');
+    await tg(env, 'setWebhook', { url: want, allowed_updates: ALLOWED, max_connections: 100 });
+  }
+}
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url), p = url.pathname;
@@ -23,6 +34,6 @@ export default {
     return new Response('OK');
   },
 
-  // Har daqiqada: davom etayotgan broadcast'ni bo'laklab yuboradi
-  async scheduled(_event, env, ctx) { ctx.waitUntil(broadcastTick(env)); },
+  // Har daqiqada: broadcast'ni bo'laklab yuboradi va webhook o'chib qolgan bo'lsa tiklaydi
+  async scheduled(_event, env, ctx) { ctx.waitUntil(Promise.all([broadcastTick(env), ensureWebhook(env)])); },
 };

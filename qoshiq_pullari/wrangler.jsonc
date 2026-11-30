@@ -4,6 +4,7 @@
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
   "keep_vars": true,
+  "vars": { "PUBLIC_URL": "https://qoshiq-pullari.impro-6c9a2d.workers.dev" },
   "observability": { "enabled": true },
   "triggers": { "crons": ["* * * * *"] },
   "d1_databases": [

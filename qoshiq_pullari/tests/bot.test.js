@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handleUpdate } from '../src/router.js';
 import { broadcastTick } from '../src/broadcast.js';
-import worker from '../src/index.js';
+import worker, { ensureWebhook } from '../src/index.js';
 import { ADMIN, makeEnv, mockTelegram, msg, cb, pollAns, seedQuestion, seedUser, user } from './helpers.js';
 
 // har bir update'dan keyin fonda (waitUntil) boshlangan ishlarni ham kutamiz
@@ -387,4 +387,17 @@ test('xato (buzilgan DB, Telegram uzilishi) botni yiqitmaydi', async () => {
   const env2 = makeEnv();
   await handleUpdate(msg(U, '/start'), env2, {});
   assert.ok(true);
+});
+
+test('ensureWebhook: o\'chirilgan webhook qayta o\'rnatiladi, to\'g\'risiga tegmaydi', async () => {
+  const env = makeEnv({ PUBLIC_URL: 'https://x.dev' });
+  let current = '';
+  const tg = mockTelegram({ handlers: { getWebhookInfo: () => ({ ok: true, result: { url: current } }) } });
+  await ensureWebhook(env);
+  assert.equal(tg.of('setWebhook').length, 1);
+  assert.equal(tg.last('setWebhook').url, 'https://x.dev/tg/s');
+  assert.ok(tg.last('setWebhook').allowed_updates.includes('poll_answer'));
+  current = 'https://x.dev/tg/s';
+  await ensureWebhook(env);
+  assert.equal(tg.of('setWebhook').length, 1, 'to\'g\'ri webhook qayta o\'rnatilmasin');
 });
