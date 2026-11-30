@@ -401,3 +401,95 @@ test('ensureWebhook: o\'chirilgan webhook qayta o\'rnatiladi, to\'g\'risiga tegm
   await ensureWebhook(env);
   assert.equal(tg.of('setWebhook').length, 1, 'to\'g\'ri webhook qayta o\'rnatilmasin');
 });
+
+// ---------- Mini App ----------
+import { verifyInitData } from '../src/miniapp.js';
+import { fillProfiles, touchProfile } from '../src/lib.js';
+
+async function signedInit(token, user, authDate = Math.floor(Date.now() / 1000)) {
+  const p = new URLSearchParams({ auth_date: String(authDate), query_id: 'q', user: JSON.stringify(user) });
+  const data = [...p.entries()].map(([k, v]) => `${k}=${v}`).sort().join('\n'), enc = new TextEncoder();
+  const hm = async (k, m) => crypto.subtle.sign('HMAC', await crypto.subtle.importKey('raw', k, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), m);
+  const hex = [...new Uint8Array(await hm(await hm(enc.encode('WebAppData'), enc.encode(token)), enc.encode(data)))].map(b => b.toString(16).padStart(2, '0')).join('');
+  p.set('hash', hex); return p.toString();
+}
+const api = (env, path, init) => worker.fetch(new Request('https://x.dev' + path, { headers: init ? { 'x-init-data': init } : {} }), env, { waitUntil() {} });
+
+test('Mini App: sahifa ochiladi, ma\'lumot imzosiz berilmaydi', async () => {
+  const env = makeEnv(); mockTelegram();
+  const page = await api(env, '/app');
+  assert.equal(page.status, 200); assert.match(await page.text(), /telegram-web-app\.js/);
+  assert.equal((await api(env, '/api/admin/stats')).status, 401);
+  assert.equal((await api(env, '/api/admin/users', 'hash=bad&auth_date=1')).status, 401);
+});
+test('Mini App: faqat adminlar; imzo va muddat tekshiriladi', async () => {
+  const env = makeEnv(); mockTelegram();
+  assert.equal((await api(env, '/api/admin/stats', await signedInit('t', { id: ADMIN }))).status, 200);
+  assert.equal((await api(env, '/api/admin/stats', await signedInit('t', { id: 424242 }))).status, 403, 'oddiy foydalanuvchi');
+  assert.equal((await api(env, '/api/admin/stats', await signedInit('boshqa-token', { id: ADMIN }))).status, 401, 'soxta imzo');
+  assert.equal((await api(env, '/api/admin/stats', await signedInit('t', { id: ADMIN }, 1000))).status, 401, 'eskirgan');
+  const tampered = (await signedInit('t', { id: 424242 })).replace('424242', String(ADMIN));
+  assert.equal((await api(env, '/api/admin/stats', tampered)).status, 401, 'ID almashtirilgan');
+  assert.deepEqual((await verifyInitData(await signedInit('t', { id: 5 }), 't')).id, 5);
+});
+test('Mini App: statistika to\'g\'ri sanaydi', async () => {
+  const env = makeEnv(); mockTelegram();
+  await seedUser(env.DB, 1); await seedUser(env.DB, 2, { is_active: 0 }); await seedUser(env.DB, 3, { balance: 500 });
+  await env.DB.prepare('UPDATE users SET correct_count = 7, wrong_count = 3 WHERE id = 1').run();
+  await env.DB.prepare('UPDATE users SET correct_count = 2, wrong_count = 8 WHERE id = 3').run();
+  await env.DB.prepare('UPDATE users SET is_withdrawal = 1 WHERE id = 3').run();
+  await env.DB.prepare("INSERT INTO meta VALUES ('answers_baseline', 10), ('correct_baseline', 4)").run();
+  const j = await (await api(env, '/api/admin/stats', await signedInit('t', { id: ADMIN }))).json();
+  assert.deepEqual([j.users.total, j.users.active, j.users.inactive, j.users.players], [3, 2, 1, 2]);
+  assert.deepEqual(j.answers, { total: 20 + 10, correct: 9 + 4, wrong: 11 + 6 });
+  assert.deepEqual([j.balance_total, j.withdrawals_pending], [500, 1]);
+  assert.equal(j.top[0].id, 1);
+});
+test('Mini App: ro\'yxat — saralash, qidiruv, sahifalash, username yo\'q foydalanuvchi', async () => {
+  const env = makeEnv(); mockTelegram(); const init = await signedInit('t', { id: ADMIN });
+  for (let i = 1; i <= 120; i++) await seedUser(env.DB, 9000 + i);
+  await env.DB.prepare("UPDATE users SET correct_count = id - 9000, wrong_count = 120 - (id - 9000)").run();
+  await env.DB.prepare("UPDATE users SET tg_username = 'ali_v', tg_name = 'Ali Valiyev' WHERE id = 9050").run();
+  const get = async q => (await api(env, '/api/admin/users?' + q, init)).json();
+  let j = await get('sort=correct&limit=50');
+  assert.equal(j.total, 120); assert.equal(j.items.length, 50); assert.equal(j.items[0].id, 9120); assert.equal(j.items[0].username, null);
+  j = await get('sort=correct&limit=50&offset=100'); assert.equal(j.items.length, 20);
+  j = await get('sort=wrong'); assert.equal(j.items[0].id, 9001);
+  j = await get('q=@ali_v'); assert.deepEqual(j.items.map(i => [i.id, i.username, i.name]), [[9050, 'ali_v', 'Ali Valiyev']]);
+  j = await get('q=valiy'); assert.equal(j.total, 1);
+  j = await get('q=9007'); assert.equal(j.items[0].id, 9007);
+  j = await get('q=%25'); assert.equal(j.total, 0, '% belgisi hammasini topmasligi kerak');
+  j = await get('limit=9999'); assert.equal(j.items.length, 100);
+  j = await get("q=';DROP TABLE users;--"); assert.equal(j.total, 0);
+  assert.ok(await env.DB.prepare('SELECT COUNT(*) n FROM users').first());
+});
+test('javob hisoblagichlari va profil yangilanishi', async () => {
+  const env = makeEnv(), tg = mockTelegram();
+  await seedQuestion(env.DB); await seedQuestion(env.DB);
+  const from = { id: U, username: 'ali_v', first_name: 'Ali', last_name: 'Valiyev' };
+  await send(env, { message: { message_id: 1, chat: { id: U }, from, text: '/start' } });
+  await send(env, msg(U, '🎵 Tinglashni boshlash'));
+  await send(env, pollAns(U, 'poll-1', tg.last('sendPoll').correct_option_id));
+  await send(env, cb(U, 'next_question'));
+  await send(env, pollAns(U, 'poll-2', (tg.last('sendPoll').correct_option_id + 1) % 4));
+  const u = await user(env.DB, U);
+  assert.deepEqual([u.correct_count, u.wrong_count, u.tg_username, u.tg_name], [1, 1, 'ali_v', 'Ali Valiyev']);
+  await touchProfile(env.DB, { id: U, username: 'yangi' });   // kuniga bir marta — hozir o'zgarmaydi
+  assert.equal((await user(env.DB, U)).tg_username, 'ali_v');
+});
+test('fillProfiles: eski foydalanuvchilar profili Telegram\'dan to\'ldiriladi', async () => {
+  const env = makeEnv();
+  const tg = mockTelegram({ handlers: { getChat: b => b.chat_id === 2 ? { ok: false, error_code: 400, description: 'chat not found' } : { ok: true, result: { id: b.chat_id, first_name: 'Ism' + b.chat_id, username: b.chat_id === 1 ? 'bor' : undefined } } } });
+  for (const id of [1, 2, 3]) await seedUser(env.DB, id);
+  assert.equal(await fillProfiles(env), 3);
+  assert.deepEqual((await user(env.DB, 1)).tg_username, 'bor');
+  assert.equal((await user(env.DB, 3)).tg_username, null); assert.equal((await user(env.DB, 3)).tg_name, 'Ism3');
+  assert.ok((await user(env.DB, 2)).profile_checked_at, 'xato bo\'lsa ham qayta so\'ralmasin');
+  tg.calls.length = 0; assert.equal(await fillProfiles(env), 0); assert.equal(tg.calls.length, 0);
+});
+test('/admin: Mini ilova tugmasi va menyu tugmasi', async () => {
+  const env = makeEnv({ PUBLIC_URL: 'https://x.dev' }), tg = mockTelegram();
+  await send(env, msg(ADMIN, '/admin'));
+  assert.equal(tg.of('sendMessage')[0].body.reply_markup.keyboard[0][0].web_app.url, 'https://x.dev/app');
+  assert.equal(tg.last('setChatMenuButton').chat_id, ADMIN);
+});

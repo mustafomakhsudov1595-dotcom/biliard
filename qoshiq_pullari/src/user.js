@@ -83,8 +83,8 @@ export async function onPollAnswer(cx, a) {
   const S = await getSettings(db), ok = opt === cur.correct_option, t = tashkent();
   const res = await db.batch([
     db.prepare('INSERT OR IGNORE INTO users (id, created_at, updated_at) VALUES (?, ?, ?)').bind(uid, t, t),
-    ok ? db.prepare('UPDATE users SET balance = balance + ? WHERE id = ?').bind(S.correct_answer_amount, uid)
-       : db.prepare('SELECT 1').bind(),
+    ok ? db.prepare('UPDATE users SET balance = balance + ?, correct_count = correct_count + 1 WHERE id = ?').bind(S.correct_answer_amount, uid)
+       : db.prepare('UPDATE users SET wrong_count = wrong_count + 1 WHERE id = ?').bind(uid),
     db.prepare('INSERT OR IGNORE INTO user_answers (user_id, question_id, is_correct, created_at) VALUES (?, ?, ?, ?)').bind(uid, cur.question_id, ok ? 1 : 0, t),
     db.prepare('SELECT balance FROM users WHERE id = ?').bind(uid),
   ]);

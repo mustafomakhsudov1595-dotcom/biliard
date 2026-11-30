@@ -1,6 +1,7 @@
 import { handleUpdate } from './router.js';
 import { broadcastTick } from './broadcast.js';
-import { tg } from './lib.js';
+import { tg, fillProfiles } from './lib.js';
+import { appPage, handleAdminApi } from './miniapp.js';
 
 const ALLOWED = ['message', 'callback_query', 'poll_answer', 'my_chat_member', 'chat_join_request'];
 
@@ -18,6 +19,9 @@ export async function ensureWebhook(env) {
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url), p = url.pathname;
+    // Mini App (faqat adminlar): sahifa ochiq, ma'lumot esa faqat imzolangan admin so'roviga beriladi
+    if (req.method === 'GET' && p === '/app') return appPage();
+    if (req.method === 'GET' && p.startsWith('/api/admin/')) return handleAdminApi(req, env, url);
     if (!env.WEBHOOK_SECRET) return new Response('not configured', { status: 503 });
 
     // Telegram webhook: darhol 200 qaytaramiz, ishni fonda bajaramiz (Telegram kutmaydi, qotmaydi)
@@ -35,5 +39,5 @@ export default {
   },
 
   // Har daqiqada: broadcast'ni bo'laklab yuboradi va webhook o'chib qolgan bo'lsa tiklaydi
-  async scheduled(_event, env, ctx) { ctx.waitUntil(Promise.all([broadcastTick(env), ensureWebhook(env)])); },
+  async scheduled(_event, env, ctx) { ctx.waitUntil(Promise.all([broadcastTick(env), ensureWebhook(env), fillProfiles(env)])); },
 };

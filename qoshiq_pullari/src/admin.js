@@ -8,8 +8,14 @@ const answerCb = (env, id, text = '', alert = false) => tg(env, 'answerCallbackQ
 
 export async function sendAdminMenu(cx, chat) {
   if (!cx.isAdmin(chat)) return;
-  await html(cx.env, chat, `<b>⚙️ Admin panel</b>\n\n<code>${tashkent()}</code>`, {
-    reply_markup: { resize_keyboard: true, keyboard: [[{ text: '📊 Statistika' }, { text: '💬 Xabar yuborish' }], [{ text: '📜 Yuborish tarixi' }], [{ text: '📢 Kanallarni boshqarish' }], [{ text: '⚙️ Sozlamalar' }, { text: BTN.BACK }]] } });
+  const app = cx.env.PUBLIC_URL ? `${cx.env.PUBLIC_URL}/app` : null;
+  const keyboard = [[{ text: '📊 Statistika' }, { text: '💬 Xabar yuborish' }], [{ text: '📜 Yuborish tarixi' }], [{ text: '📢 Kanallarni boshqarish' }], [{ text: '⚙️ Sozlamalar' }, { text: BTN.BACK }]];
+  if (app) {
+    keyboard.unshift([{ text: '📱 Mini ilova', web_app: { url: app } }]);
+    // faqat shu admin chatida pastki "menyu" tugmasi ham Mini App'ni ochadi (oddiy foydalanuvchilarda o'zgarmaydi)
+    await tg(cx.env, 'setChatMenuButton', { chat_id: chat, menu_button: { type: 'web_app', text: '📊 Panel', web_app: { url: app } } });
+  }
+  await html(cx.env, chat, `<b>⚙️ Admin panel</b>\n\n<code>${tashkent()}</code>`, { reply_markup: { resize_keyboard: true, keyboard } });
   await html(cx.env, chat, '<b>🎵 Savollarni boshqarish:</b>', {
     reply_markup: { inline_keyboard: [[{ text: "➕ Savol qo'shish", callback_data: 'admin_add_question' }, { text: "📋 Ro'yxat", callback_data: 'admin_question_list' }], [{ text: "🗑️ Savol o'chirish", callback_data: 'admin_question_delete' }]] } });
 }

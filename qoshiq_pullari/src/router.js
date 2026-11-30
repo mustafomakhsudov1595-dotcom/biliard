@@ -1,5 +1,5 @@
 // Yangilanishlarni (update) mos handlerga yo'naltiradi. Hech qachon throw qilmaydi.
-import { tg, q1, qr, getState, putState, parseAdmins } from './lib.js';
+import { tg, q1, qr, getState, putState, parseAdmins, touchProfile } from './lib.js';
 import * as U from './user.js';
 import * as A from './admin.js';
 import * as B from './broadcast.js';
@@ -16,9 +16,10 @@ export async function handleUpdate(upd, env, ctx) {
   try {
     if (!upd || typeof upd !== 'object') return;
     const cx = makeCx(env);
-    if (upd.poll_answer) return await U.onPollAnswer(cx, upd.poll_answer);
-    if (upd.message) return await onMessage(cx, upd.message, ctx);
-    if (upd.callback_query) return await onCallback(cx, upd.callback_query, ctx);
+    // profilni handlerdan KEYIN yangilaymiz: yangi foydalanuvchi qatori /start da yaratiladi
+    if (upd.poll_answer) { await U.onPollAnswer(cx, upd.poll_answer); return await touchProfile(cx.db, upd.poll_answer.user); }
+    if (upd.message) { await onMessage(cx, upd.message, ctx); return await touchProfile(cx.db, upd.message.from); }
+    if (upd.callback_query) { await onCallback(cx, upd.callback_query, ctx); return await touchProfile(cx.db, upd.callback_query.from); }
     if (upd.my_chat_member) {
       const m = upd.my_chat_member;
       if (m.new_chat_member?.status === 'kicked') await qr(cx.db, 'UPDATE users SET is_active = 0 WHERE id = ?', m.from.id);

@@ -109,3 +109,30 @@ export async function mandatory(cx, uid, st, notify = true) {
   await putState(db, uid, st);
   return true;
 }
+
+// ---- Telegram profili (Mini App'da ism va @username ko'rsatish uchun) ----
+const PROFILE_TTL = 86400;
+export const fullName = u => [u?.first_name, u?.last_name].filter(Boolean).join(' ').trim() || null;
+
+// Foydalanuvchi yozganda: kuniga bir martadan ko'p yozmaydi (WHERE shartiga mos kelmasa yozuv bo'lmaydi)
+export async function touchProfile(db, from) {
+  if (!from?.id || from.is_bot) return;
+  const t = nowSec();
+  await qr(db, 'UPDATE users SET tg_username = ?, tg_name = ?, profile_checked_at = ? WHERE id = ? AND (profile_checked_at IS NULL OR profile_checked_at < ?)',
+    from.username ?? null, fullName(from), t, from.id, t - PROFILE_TTL);
+}
+
+// Cron: profili hali so'ralmagan eski foydalanuvchilarni Telegram'dan to'ldiradi
+export async function fillProfiles(env, limit = 120, concurrency = 20) {
+  const db = env.DB;
+  const rows = await qa(db, 'SELECT id FROM users WHERE profile_checked_at IS NULL ORDER BY is_active DESC, id LIMIT ?', limit);
+  for (let i = 0; i < rows.length; i += concurrency) {
+    await Promise.all(rows.slice(i, i + concurrency).map(async ({ id }) => {
+      const r = await tg(env, 'getChat', { chat_id: id });
+      const c = r.ok ? r.result : null;
+      // xato bo'lsa ham belgilaymiz — qayta-qayta so'ralmasin (foydalanuvchi yozsa o'zi to'ladi)
+      await qr(db, 'UPDATE users SET tg_username = ?, tg_name = ?, profile_checked_at = ? WHERE id = ?', c?.username ?? null, fullName(c), nowSec(), id);
+    }));
+  }
+  return rows.length;
+}

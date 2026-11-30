@@ -16,6 +16,7 @@
       "name": "qoshiq-pullari-test",
       "workers_dev": true,
       "keep_vars": true,
+      "vars": { "PUBLIC_URL": "https://qoshiq-pullari-test.impro-6c9a2d.workers.dev" },
       "observability": { "enabled": true },
       "triggers": { "crons": ["* * * * *"] },
       "d1_databases": [
