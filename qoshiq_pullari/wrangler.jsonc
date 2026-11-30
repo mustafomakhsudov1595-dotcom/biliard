@@ -1,0 +1,25 @@
+{
+  "name": "qoshiq-pullari",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "keep_vars": true,
+  "observability": { "enabled": true },
+  "triggers": { "crons": ["* * * * *"] },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "qoshiq-pullari", "database_id": "9ca0a7d0-35fd-4457-9b09-a71938bb4b0c", "migrations_dir": "migrations" }
+  ],
+  // Sinov boti uchun alohida Worker va baza: `wrangler deploy --env test`
+  "env": {
+    "test": {
+      "name": "qoshiq-pullari-test",
+      "workers_dev": true,
+      "keep_vars": true,
+      "observability": { "enabled": true },
+      "triggers": { "crons": ["* * * * *"] },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "qoshiq-pullari-test", "database_id": "36637be9-9346-4494-a017-db3f57efda9f", "migrations_dir": "migrations" }
+      ]
+    }
+  }
+}
