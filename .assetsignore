@@ -4,3 +4,10 @@ wrangler.jsonc
 worker.js
 .git
 deploy.sh
+quiz
+quiz_bot
+migrations
+tests_quiz
+node_modules
+package.json
+package-lock.json

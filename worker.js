@@ -4,6 +4,8 @@
 //   CHAT_ID         — buyurtmalar keladigan chat/guruh ID (Secret yoki Text)
 //   WEBHOOK_SECRET  — o'zingiz o'ylab topgan uzun tasodifiy so'z (Secret)
 
+import { handleQuizUpdate, setupQuizBot } from './quiz/bot.js';
+
 const TG = t => `https://api.telegram.org/bot${t}`;
 const MAX = { name: 80, phone: 40, text: 1500 };
 const hits = new Map(); // oddiy tezlik cheklovi (har instansiyada)
@@ -96,7 +98,7 @@ async function handleUpdate(upd, env, site) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url), p = url.pathname;
     const site = url.origin;
 
@@ -119,6 +121,18 @@ export default {
         { command: 'prices', description: 'Narxlar' }, { command: 'contact', description: 'Aloqa' }] });
       out.menu = await tg(env, 'setChatMenuButton', { menu_button: { type: 'web_app', text: '🎱 Sayt', web_app: { url: site } } });
       return json(out);
+    }
+
+    // Qo'shiq viktorina boti (alohida bot): QUIZ_BOT_TOKEN, QUIZ_WEBHOOK_SECRET, ADMIN_IDS, D1 QUIZ_DB
+    if (p.startsWith('/api/quiz/') && req.method === 'POST') {
+      if (!env.QUIZ_WEBHOOK_SECRET || p.slice(10) !== env.QUIZ_WEBHOOK_SECRET || !env.QUIZ_BOT_TOKEN || !env.QUIZ_DB) return json({ ok: false }, 403);
+      let upd; try { upd = await req.json(); } catch { return json({ ok: false }, 400); }
+      await handleQuizUpdate(upd, env);
+      return json({ ok: true });
+    }
+    if (p.startsWith('/api/quiz-setup/') && req.method === 'GET') {
+      if (!env.QUIZ_WEBHOOK_SECRET || p.slice(16) !== env.QUIZ_WEBHOOK_SECRET || !env.QUIZ_BOT_TOKEN) return json({ ok: false }, 403);
+      return json(await setupQuizBot(env, site));
     }
 
     if (p.startsWith('/api/')) return json({ ok: false, error: 'not_found' }, 404);
