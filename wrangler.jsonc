@@ -3,6 +3,7 @@
   "main": "worker.js",
   "workers_dev": true,
   "keep_vars": true,
+  "d1_databases": [{ "binding": "QUIZ_DB", "database_name": "quiz-bot", "database_id": "2ca89436-c430-45f0-9e24-4d1016282c41", "migrations_dir": "migrations" }],
   "compatibility_date": "2026-11-01",
   "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/api/*"] }
 }
