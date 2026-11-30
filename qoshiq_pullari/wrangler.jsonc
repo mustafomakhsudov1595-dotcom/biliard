@@ -7,7 +7,7 @@
   "observability": { "enabled": true },
   "triggers": { "crons": ["* * * * *"] },
   "d1_databases": [
-    { "binding": "DB", "database_name": "qoshiq-pullari", "database_id": "9ca0a7d0-35fd-4457-9b09-a71938bb4b0c", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "qoshiq-pullari", "database_id": "ffd54f83-f003-4c47-b08d-768e932c8674", "migrations_dir": "migrations" }
   ],
   // Sinov boti uchun alohida Worker va baza: `wrangler deploy --env test`
   "env": {
@@ -18,7 +18,7 @@
       "observability": { "enabled": true },
       "triggers": { "crons": ["* * * * *"] },
       "d1_databases": [
-        { "binding": "DB", "database_name": "qoshiq-pullari-test", "database_id": "36637be9-9346-4494-a017-db3f57efda9f", "migrations_dir": "migrations" }
+        { "binding": "DB", "database_name": "qoshiq-pullari-test", "database_id": "5c19b86c-cd13-4e88-bd56-512fb9b4c445", "migrations_dir": "migrations" }
       ]
     }
   }
