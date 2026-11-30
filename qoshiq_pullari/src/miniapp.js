@@ -30,7 +30,8 @@ const esc = s => String(s).replace(/[\\%_]/g, c => '\\' + c);
 async function stats(db) {
   const now = tashkent(), day = now.slice(0, 10);
   const d = new Date(day + 'T00:00:00Z'), week = new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 86400e3).toISOString().slice(0, 10);
-  const [u, a, meta, top, wd] = await Promise.all([
+  const since = new Date(d.getTime() - 13 * 86400e3).toISOString().slice(0, 10); // oxirgi 14 kun (bugun bilan)
+  const [u, a, meta, top, wd, dUsers, dAns] = await Promise.all([
     q1(db, 'SELECT COUNT(*) AS total, COALESCE(SUM(is_active = 1), 0) AS active, COALESCE(SUM(substr(created_at,1,10) = ?), 0) AS today, ' +
       'COALESCE(SUM(substr(created_at,1,10) >= ?), 0) AS week, COALESCE(SUM(substr(created_at,1,7) = ?), 0) AS month, ' +
       'COALESCE(SUM(balance), 0) AS balance, COALESCE(SUM(ref_count), 0) AS refs, COALESCE(SUM(correct_count), 0) AS correct, ' +
@@ -39,13 +40,21 @@ async function stats(db) {
     qa(db, "SELECT key, value FROM meta WHERE key IN ('answers_baseline','correct_baseline')"),
     qa(db, 'SELECT id, tg_username, tg_name, correct_count, wrong_count FROM users ORDER BY correct_count DESC, id LIMIT 10'),
     q1(db, 'SELECT COUNT(*) AS n FROM users WHERE is_withdrawal = 1'),
+    qa(db, 'SELECT substr(created_at, 1, 10) AS d, COUNT(*) AS n FROM users WHERE created_at >= ? GROUP BY d', since),
+    qa(db, 'SELECT substr(created_at, 1, 10) AS d, COALESCE(SUM(is_correct), 0) AS ok, COUNT(*) AS n FROM user_answers WHERE created_at >= ? GROUP BY d', since),
   ]);
+  const uMap = Object.fromEntries(dUsers.map(r => [r.d, r.n])), aMap = Object.fromEntries(dAns.map(r => [r.d, r]));
+  const daily = Array.from({ length: 14 }, (_, i) => {
+    const date = new Date(d.getTime() - (13 - i) * 86400e3).toISOString().slice(0, 10), r = aMap[date];
+    return { d: date, users: uMap[date] || 0, correct: r ? r.ok : 0, wrong: r ? r.n - r.ok : 0 };
+  });
   const base = Object.fromEntries(meta.map(m => [m.key, m.value]));
   const answers = u.correct + u.wrong, baseAns = base.answers_baseline || 0, baseOk = base.correct_baseline || 0;
   return {
     users: { total: u.total, active: u.active, inactive: u.total - u.active, today: u.today, week: u.week, month: u.month, players: u.players },
     answers: { total: answers + baseAns, correct: u.correct + baseOk, wrong: u.wrong + (baseAns - baseOk) },
     balance_total: u.balance, refs_total: u.refs, questions: a.n, withdrawals_pending: wd.n,
+    daily,
     top: top.map(t => ({ id: t.id, username: t.tg_username, name: t.tg_name, correct: t.correct_count, wrong: t.wrong_count })),
   };
 }

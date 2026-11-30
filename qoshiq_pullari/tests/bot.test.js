@@ -493,3 +493,29 @@ test('/admin: Mini ilova tugmasi va menyu tugmasi', async () => {
   assert.equal(tg.of('sendMessage')[0].body.reply_markup.keyboard[0][0].web_app.url, 'https://x.dev/app');
   assert.equal(tg.last('setChatMenuButton').chat_id, ADMIN);
 });
+
+test('/start: admin asosiy menyusida Mini ilova tugmasi bor, oddiy foydalanuvchida yo\'q', async () => {
+  const env = makeEnv({ PUBLIC_URL: 'https://x.dev' }), tg = mockTelegram();
+  await send(env, msg(ADMIN, '/start'));
+  const kb = tg.last('sendMessage').reply_markup.keyboard;
+  assert.equal(kb.at(-1)[0].web_app.url, 'https://x.dev/app');
+  assert.equal(tg.last('setChatMenuButton').chat_id, ADMIN);
+  await send(env, msg(U, '/start'));
+  assert.equal(tg.last('sendMessage').reply_markup.keyboard.flat().some(b => b.web_app), false);
+  assert.equal(tg.of('setChatMenuButton').length, 1, 'oddiy foydalanuvchida menyu tugmasi o\'zgarmasin');
+});
+
+test('Mini App: 14 kunlik dinamika (yangi foydalanuvchi, to\'g\'ri/noto\'g\'ri)', async () => {
+  const env = makeEnv(); mockTelegram();
+  const day = n => new Date(Date.now() + 5 * 3600e3 - n * 86400e3).toISOString().slice(0, 10) + ' 12:00:00';
+  await seedUser(env.DB, 1, { created_at: day(0) }); await seedUser(env.DB, 2, { created_at: day(0) }); await seedUser(env.DB, 3, { created_at: day(3) });
+  await seedUser(env.DB, 4, { created_at: day(40) });                     // oynadan tashqarida
+  await seedQuestion(env.DB); await seedQuestion(env.DB); await seedQuestion(env.DB);
+  for (const [u, q, ok, at] of [[1, 1, 1, day(0)], [1, 2, 0, day(0)], [2, 1, 1, day(0)], [3, 3, 0, day(5)]])
+    await env.DB.prepare('INSERT INTO user_answers VALUES (?,?,?,?)').bind(u, q, ok, at).run();
+  const j = await (await api(env, '/api/admin/stats', await signedInit('t', { id: ADMIN }))).json();
+  assert.equal(j.daily.length, 14);
+  assert.deepEqual(j.daily.at(-1), { d: day(0).slice(0, 10), users: 2, correct: 2, wrong: 1 });
+  assert.deepEqual([j.daily[10].users, j.daily[8].wrong], [1, 1]);
+  assert.equal(j.daily.reduce((s, x) => s + x.users, 0), 3);
+});

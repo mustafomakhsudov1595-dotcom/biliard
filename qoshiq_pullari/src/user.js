@@ -11,8 +11,13 @@ export async function sendMainMenu(cx, chat, st) {
   await qr(cx.db,
     'INSERT INTO users (id, is_active, created_at, updated_at) VALUES (?, 1, ?, ?) ' +
     'ON CONFLICT(id) DO UPDATE SET is_active = 1, updated_at = excluded.updated_at WHERE users.is_active = 0', chat, t, t);
-  await html(cx.env, chat, "<b>🎵 Qo'shiq muallifini yoki nomini topib pul ishlash!\n\nAsosiy menyu 👇</b>", {
-    reply_markup: { resize_keyboard: true, keyboard: [[{ text: BTN.LISTEN }], [{ text: BTN.ACCOUNT }, { text: BTN.BONUS }], [{ text: BTN.OFFERS }]] } });
+  const keyboard = [[{ text: BTN.LISTEN }], [{ text: BTN.ACCOUNT }, { text: BTN.BONUS }], [{ text: BTN.OFFERS }]];
+  if (cx.isAdmin(chat) && cx.env.PUBLIC_URL) {   // adminlar uchun Mini App tugmasi (oddiy foydalanuvchilar ko'rmaydi)
+    const url = `${cx.env.PUBLIC_URL}/app`;
+    keyboard.push([{ text: '📱 Admin panel (Mini ilova)', web_app: { url } }]);
+    await tg(cx.env, 'setChatMenuButton', { chat_id: chat, menu_button: { type: 'web_app', text: '📊 Panel', web_app: { url } } });
+  }
+  await html(cx.env, chat, "<b>🎵 Qo'shiq muallifini yoki nomini topib pul ishlash!\n\nAsosiy menyu 👇</b>", { reply_markup: { resize_keyboard: true, keyboard } });
 }
 
 // ---- Taklif (referal) ----
