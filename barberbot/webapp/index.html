@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Barber Book</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#f2f2f7;--card:#fff;--text:#000;--sub:#8e8e93;--sep:rgba(60,60,67,.18);--blue:#007aff;--green:#34c759;--red:#ff3b30;--orange:#ff9500;--fill:rgba(118,118,128,.12);--glass:rgba(249,249,249,.82);--shadow:0 1px 3px rgba(0,0,0,.06),0 8px 24px rgba(0,0,0,.06)}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--text:#fff;--sub:#98989f;--sep:rgba(84,84,88,.5);--fill:rgba(118,118,128,.24);--glass:rgba(29,29,31,.82);--shadow:none}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,textarea,select{font:inherit;color:inherit}
+#app{padding-bottom:calc(90px + env(safe-area-inset-bottom));min-height:100vh}
+.page{animation:in .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.wrap{padding:0 16px}
+h1.large{font-size:34px;font-weight:700;letter-spacing:.37px;margin:12px 16px 8px}
+h2{font-size:13px;text-transform:uppercase;color:var(--sub);font-weight:400;margin:22px 32px 7px;letter-spacing:-.08px}
+.nav{position:sticky;top:0;z-index:20;background:var(--glass);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);height:44px;display:flex;align-items:center;justify-content:center;font-weight:600;border-bottom:.5px solid var(--sep)}
+.nav .back{position:absolute;left:8px;color:var(--blue);background:none;border:0;font-size:17px;padding:8px}
+.search{margin:4px 16px 10px;display:flex;align-items:center;gap:6px;background:var(--fill);border-radius:10px;padding:8px 10px}
+.search input{flex:1;background:none;border:0;outline:0;font-size:17px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:0 16px 12px;scrollbar-width:none}
+.chip{white-space:nowrap;background:var(--card);border:0;border-radius:18px;padding:7px 14px;font-size:15px;box-shadow:var(--shadow)}
+.chip.on{background:var(--blue);color:#fff}
+.card{background:var(--card);border-radius:18px;margin:0 16px 14px;overflow:hidden;box-shadow:var(--shadow);cursor:pointer;transition:transform .15s}
+.card:active{transform:scale(.98)}
+.photo{height:190px;background:linear-gradient(135deg,#3a3a3c,#1c1c1e) center/cover;position:relative;display:flex;align-items:center;justify-content:center;font-size:56px;color:rgba(255,255,255,.5);font-weight:700}
+.photo .badge{position:absolute;top:12px;left:12px}
+.badge{background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:12px;padding:4px 10px;font-size:13px;font-weight:600;color:var(--text)}
+.badge.open{color:#1f9d3f}.badge.closed{color:var(--sub)}
+.card .body{padding:12px 16px 14px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.name{font-size:19px;font-weight:600}.muted{color:var(--sub);font-size:15px}
+.star{color:var(--orange)}
+.list{background:var(--card);border-radius:12px;margin:0 16px;overflow:hidden}
+.li{display:flex;align-items:center;gap:12px;padding:12px 16px;position:relative;min-height:48px}
+.li+.li:before{content:"";position:absolute;top:0;left:16px;right:0;border-top:.5px solid var(--sep)}
+.li .grow{flex:1;min-width:0}
+.check{width:24px;height:24px;border-radius:50%;border:1.5px solid var(--sep);display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;flex:none}
+.li.sel .check{background:var(--blue);border-color:var(--blue)}
+.btn{display:block;width:100%;border:0;border-radius:14px;background:var(--blue);color:#fff;font-weight:600;padding:15px;text-align:center;font-size:17px}
+.btn:active{opacity:.7}.btn:disabled{opacity:.35}
+.btn.sec{background:var(--fill);color:var(--blue)}.btn.red{background:rgba(255,59,48,.12);color:var(--red)}.btn.sm{padding:8px 14px;width:auto;display:inline-block;font-size:15px;border-radius:10px}
+.sticky{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:var(--glass);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--sep);z-index:30}
+.tabbar{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--glass);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--sep);padding:6px 0 calc(6px + env(safe-area-inset-bottom));z-index:40}
+.tabbar button{flex:1;background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;color:var(--sub)}
+.tabbar button span{font-size:24px;line-height:1}.tabbar button.on{color:var(--blue)}
+.seg{display:flex;background:var(--fill);border-radius:9px;padding:2px;margin:6px 16px 12px}
+.seg button{flex:1;border:0;background:none;padding:6px;border-radius:7px;font-size:14px;font-weight:500}
+.seg button.on{background:var(--card);box-shadow:0 1px 4px rgba(0,0,0,.15);font-weight:600}
+.dates{display:flex;gap:8px;overflow-x:auto;padding:4px 16px 8px;scrollbar-width:none}
+.date{flex:none;width:56px;padding:8px 0;border-radius:14px;background:var(--card);border:0;text-align:center;box-shadow:var(--shadow)}
+.date small{display:block;color:var(--sub);font-size:12px;text-transform:uppercase}.date b{font-size:20px}
+.date.on{background:var(--blue);color:#fff}.date.on small{color:#fff9}.date.off{opacity:.35}
+.times{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:4px 16px}
+.time{border:0;background:var(--card);border-radius:12px;padding:11px 0;font-weight:500;box-shadow:var(--shadow)}.time.on{background:var(--blue);color:#fff}
+.field{display:block;padding:10px 16px;position:relative}
+.field+.field:before{content:"";position:absolute;top:0;left:16px;right:0;border-top:.5px solid var(--sep)}
+.field label{display:block;font-size:13px;color:var(--sub)}
+.field input,.field textarea{width:100%;border:0;outline:0;background:none;padding:2px 0;font-size:17px;resize:none}
+.pill{display:inline-block;border-radius:8px;padding:2px 8px;font-size:13px;font-weight:600}
+.p-pending{background:#ff950022;color:var(--orange)}.p-confirmed{background:#34c75922;color:#1f9d3f}.p-cancelled,.p-noshow{background:#ff3b3022;color:var(--red)}.p-done{background:var(--fill);color:var(--sub)}
+.hero{height:280px;background:linear-gradient(135deg,#3a3a3c,#1c1c1e) center/cover;position:relative;display:flex;align-items:center;justify-content:center;font-size:90px;color:#fff5;font-weight:700}
+.hero:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 55%,var(--bg))}
+.sheet{margin:-36px 16px 0;position:relative;z-index:2}
+.days{display:flex;gap:6px;padding:6px 16px 12px}.days button{flex:1;border:0;border-radius:10px;padding:9px 0;background:var(--fill);font-size:13px}.days button.on{background:var(--blue);color:#fff}
+.toast{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:#1c1c1ee6;color:#fff;padding:12px 18px;border-radius:14px;z-index:99;font-size:15px;max-width:90%;animation:in .25s}
+.center{text-align:center;padding:60px 32px;color:var(--sub)}.big{font-size:64px}
+.sk{height:260px;margin:0 16px 14px;border-radius:18px;background:linear-gradient(90deg,var(--fill),transparent,var(--fill));background-size:200% 100%;animation:sh 1.2s infinite}
+@keyframes sh{to{background-position:-200% 0}}
+.svcrow{display:grid;grid-template-columns:1fr 90px 70px 28px;gap:6px;align-items:center;padding:8px 16px}
+.svcrow input{background:var(--fill);border:0;border-radius:8px;padding:8px;width:100%;font-size:15px}
+.stat{display:flex;gap:10px;margin:0 16px 12px}.stat div{flex:1;background:var(--card);border-radius:14px;padding:12px;box-shadow:var(--shadow)}.stat b{font-size:22px;display:block}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const tg=window.Telegram&&Telegram.WebApp;if(tg){tg.ready();tg.expand();try{tg.setHeaderColor('secondary_bg_color')}catch(e){}}
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>Number(n).toLocaleString('ru-RU').replace(/ /g,' ')+" so'm";
+const DAYS=['Du','Se','Ch','Pa','Ju','Sh','Ya'],DAYL=['Yak','Dush','Sesh','Chor','Pay','Jum','Shan'];
+const MON=['yanvar','fevral','mart','aprel','may','iyun','iyul','avgust','sentabr','oktabr','noyabr','dekabr'];
+const ST={pending:'Kutilmoqda',confirmed:'Tasdiqlangan',cancelled:'Bekor qilingan',done:'Bajarilgan',noshow:'Kelmadi'};
+const S={tab:'home',loc:null,me:null,q:'',filter:'near',stack:[]};
+const qs=new URLSearchParams(location.search);
+if(qs.get('lat')) S.loc={lat:+qs.get('lat'),lng:+qs.get('lng')};
+
+async function api(path,body){
+  const o={headers:{'X-Init-Data':tg?.initData||'','X-Dev-User':qs.get('dev')||'1'}};
+  if(body!==undefined){o.method='POST';o.headers['Content-Type']='application/json';o.body=JSON.stringify(body)}
+  const r=await fetch('/api'+path,o);const j=await r.json().catch(()=>({error:'Server xatosi'}));
+  if(!r.ok)throw new Error(j.error||'Xatolik');return j;
+}
+function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2600)}
+function haptic(t='light'){try{tg.HapticFeedback.impactOccurred(t)}catch(e){}}
+function ph(b){return b.photo?`style="background-image:url('${esc(b.photo)}'),linear-gradient(135deg,#3a3a3c,#1c1c1e)"`:''}
+function initial(b){return b.photo?'':esc((b.name||'?')[0])}
+function dist(d){return d==null?'':d<1?Math.round(d*1000)+' m':d.toFixed(1)+' km'}
+const app=$('#app');
+function tabbar(){return `<div class="tabbar">${[['home','💈','Barberlar'],['bookings','📅','Bronlarim'],['profile','👤','Profil']].map(([k,i,l])=>`<button class="${S.tab===k?'on':''}" onclick="go('${k}')"><span>${i}</span>${l}</button>`).join('')}</div>`}
+function go(t){haptic();S.tab=t;S.stack=[];render()}
+function push(fn){S.stack.push(fn);haptic();fn()}
+function back(){S.stack.pop();const f=S.stack[S.stack.length-1];f?f():render()}
+function setPage(html,nav){app.innerHTML=`<div class="page">${nav||''}${html}</div>${nav?'':tabbar()}`;window.scrollTo(0,0)}
+function navbar(t){return `<div class="nav"><button class="back" onclick="back()">‹ Orqaga</button>${esc(t)}</div>`}
+
+function render(){({home:Home,bookings:Bookings,profile:Profile})[S.tab]()}
+
+/* ---------- HOME ---------- */
+function getLoc(){return new Promise(res=>{
+  if(!navigator.geolocation)return res(null);
+  navigator.geolocation.getCurrentPosition(p=>res({lat:p.coords.latitude,lng:p.coords.longitude}),()=>res(null),{timeout:8000,maximumAge:60000})})}
+async function Home(){
+  setPage(`<h1 class="large">Barberlar</h1><div class="search">🔍<input id="q" placeholder="Ism, salon yoki manzil" value="${esc(S.q)}"></div>
+  <div class="chips">${[['near','📍 Yaqin'],['top','⭐ Reyting'],['cheap','💰 Arzon'],['open','🟢 Ochiq']].map(([k,l])=>`<button class="chip ${S.filter===k?'on':''}" onclick="S.filter='${k}';Home()">${l}</button>`).join('')}</div>
+  <div id="list"><div class="sk"></div><div class="sk"></div></div>`);
+  let t;$('#q').oninput=e=>{S.q=e.target.value;clearTimeout(t);t=setTimeout(loadList,300)};
+  if(!S.loc&&!S.locAsked){S.locAsked=1;S.loc=await getLoc()}
+  loadList();
+  const b=qs.get('barber');if(b){qs.delete('barber');history.replaceState(null,'',location.pathname);push(()=>Detail(+b))}
+}
+async function loadList(){
+  const box=$('#list');if(!box)return;
+  let p=new URLSearchParams();if(S.loc){p.set('lat',S.loc.lat);p.set('lng',S.loc.lng)}if(S.q)p.set('q',S.q);
+  try{
+    let rows=await api('/barbers?'+p);
+    if(S.filter==='top')rows.sort((a,b)=>b.rating-a.rating);
+    if(S.filter==='cheap')rows.sort((a,b)=>(a.price_from||1e12)-(b.price_from||1e12));
+    if(S.filter==='open')rows=rows.filter(b=>b.open_now);
+    if(!rows.length){box.innerHTML=`<div class="center"><div class="big">💈</div><p>Hozircha barber topilmadi</p></div>`;return}
+    if(!S.loc&&S.filter==='near')box.insertAdjacentHTML('beforebegin','');
+    box.innerHTML=(!S.loc?`<div class="muted" style="margin:0 20px 10px">📍 Joylashuv ruxsati berilmagan — masofa ko'rsatilmaydi. <a href="#" onclick="event.preventDefault();askLoc()" style="color:var(--blue)">Yoqish</a></div>`:'')+
+    rows.map(b=>`<div class="card" onclick="push(()=>Detail(${b.id}))"><div class="photo" ${ph(b)}>${initial(b)}<span class="badge ${b.open_now?'open':'closed'}">${b.open_now?'● Ochiq':'Yopiq'}</span></div>
+      <div class="body"><div class="row"><span class="name">${esc(b.name)}</span><span><span class="star">★</span> ${b.rating||'—'} <span class="muted">(${b.reviews})</span></span></div>
+      <div class="muted">${esc(b.shop||'')}${b.shop?' · ':''}${esc(b.address||'')}</div>
+      <div class="row" style="margin-top:6px"><span class="muted">${b.distance!=null?'📍 '+dist(b.distance):''}</span><b>${b.price_from?money(b.price_from)+' dan':''}</b></div></div></div>`).join('');
+  }catch(e){box.innerHTML=`<div class="center"><div class="big">⚠️</div><p>${esc(e.message)}</p></div>`}
+}
+async function askLoc(){S.loc=await getLoc();if(!S.loc)toast("Telegram sozlamalarida joylashuvga ruxsat bering");loadList()}
+
+/* ---------- DETAIL ---------- */
+async function Detail(id){
+  setPage('<div class="sk" style="margin-top:20px"></div>',navbar('Barber'));
+  let b;try{b=await api('/barbers/'+id)}catch(e){return toast(e.message)}
+  const sel=new Set();
+  const days=b.days.split('').map((c,i)=>c==='1'?DAYL[(i+1)%7]:null).filter(Boolean);
+  const map=`https://www.google.com/maps/search/?api=1&query=${b.lat},${b.lng}`;
+  function draw(){
+    const tot=b.services.filter(s=>sel.has(s.id)),sum=tot.reduce((a,s)=>a+s.price,0),min=tot.reduce((a,s)=>a+s.minutes,0);
+    setPage(`<div class="hero" ${ph(b)}>${initial(b)}</div>
+    <div class="sheet"><div class="row"><div><div style="font-size:26px;font-weight:700">${esc(b.name)}</div><div class="muted">${esc(b.shop||'')}</div></div><span class="badge ${b.open_now?'open':'closed'}" style="background:var(--card)">${b.open_now?'● Ochiq':'Yopiq'}</span></div>
+    <div style="margin:8px 0"><span class="star">★</span> <b>${b.rating||'—'}</b> <span class="muted">· ${b.reviews_count} ta sharh · ${b.work_start}–${b.work_end}</span></div>
+    ${b.bio?`<p class="muted" style="margin:6px 0 0">${esc(b.bio)}</p>`:''}</div>
+    <div style="display:flex;gap:10px;margin:14px 16px 0"><a class="btn sec sm" style="flex:1;text-decoration:none" href="${map}" target="_blank" onclick="openLink(event,this.href)">🗺 Xaritada</a><a class="btn sec sm" style="flex:1;text-decoration:none" href="tel:${esc(b.phone)}">📞 Qo'ng'iroq</a></div>
+    <div class="muted" style="margin:10px 20px 0">📍 ${esc(b.address||'')}<br>🗓 ${days.join(', ')}</div>
+    <h2>Xizmatlar</h2><div class="list">${b.services.map(s=>`<div class="li ${sel.has(s.id)?'sel':''}" onclick="T(${s.id})"><div class="check">✓</div><div class="grow">${esc(s.name)}<div class="muted">${s.minutes} daqiqa</div></div><b>${money(s.price)}</b></div>`).join('')}</div>
+    ${b.reviews.length?`<h2>Sharhlar</h2><div class="list">${b.reviews.map(r=>`<div class="li"><div class="grow"><div class="row"><b>${esc(r.client_name||'Mijoz')}</b><span class="star">${'★'.repeat(r.rating)}${'☆'.repeat(5-r.rating)}</span></div>${r.text?`<div class="muted">${esc(r.text)}</div>`:''}</div></div>`).join('')}</div>`:''}
+    <div style="height:90px"></div>
+    <div class="sticky"><button class="btn" id="go" ${sel.size?'':'disabled'}>${sel.size?`Davom etish · ${money(sum)} · ${min} daq`:'Xizmatni tanlang'}</button></div>`,navbar(b.name));
+    $('#go').onclick=()=>push(()=>Booking(b,[...sel]));
+  }
+  window.T=i=>{haptic();sel.has(i)?sel.delete(i):sel.add(i);const y=scrollY;draw();scrollTo(0,y)};
+  draw();
+}
+function openLink(e,u){if(tg){e.preventDefault();tg.openLink(u)}}
+
+/* ---------- BOOKING ---------- */
+function Booking(b,ids){
+  const svcs=b.services.filter(s=>ids.includes(s.id)),sum=svcs.reduce((a,s)=>a+s.price,0);
+  const dates=[];const t0=new Date();for(let i=0;i<14;i++){const d=new Date(t0.getFullYear(),t0.getMonth(),t0.getDate()+i);dates.push(d)}
+  const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  const work=d=>b.days[(d.getDay()+6)%7]==='1';
+  let first=true,date=iso(dates.find(work)||dates[0]),time=null,phone=localStorage.getItem('phone')||'';
+  setPage(`<h1 class="large" style="font-size:28px">Vaqtni tanlang</h1>
+  <div class="list"><div class="li"><div class="grow"><b>${esc(b.name)}</b><div class="muted">${svcs.map(s=>esc(s.name)).join(', ')}</div></div><b>${money(sum)}</b></div></div>
+  <h2>Sana</h2><div class="dates">${dates.map(d=>`<button class="date ${iso(d)===date?'on':''} ${work(d)?'':'off'}" data-d="${iso(d)}" ${work(d)?'':'disabled'}><small>${DAYL[d.getDay()]}</small><b>${d.getDate()}</b><small>${MON[d.getMonth()].slice(0,3)}</small></button>`).join('')}</div>
+  <h2>Bo'sh vaqtlar</h2><div id="times" class="times"></div>
+  <h2>Ma'lumotlaringiz</h2><div class="list"><div class="field"><label>Telefon raqam</label><input id="ph" type="tel" inputmode="tel" placeholder="+998 90 123 45 67" value="${esc(phone)}"></div><div class="field"><label>Izoh (ixtiyoriy)</label><textarea id="nt" rows="2" maxlength="200" placeholder="Masalan: sochni qisqa qilib"></textarea></div></div>
+  <div style="height:90px"></div><div class="sticky"><button class="btn" id="ok" disabled>Bron qilish</button></div>`,navbar('Bron qilish'));
+  async function loadTimes(){
+    const box=$('#times');box.innerHTML='<div class="muted" style="grid-column:1/-1">Yuklanmoqda…</div>';time=null;$('#ok').disabled=true;
+    try{let r=await api(`/slots?barber=${b.id}&date=${date}&services=${ids.join(',')}`);
+      if(!r.slots.length&&first){first=false;for(const d of dates){if(iso(d)<=date||!work(d))continue;const r2=await api(`/slots?barber=${b.id}&date=${iso(d)}&services=${ids.join(',')}`);if(r2.slots.length){date=iso(d);r=r2;document.querySelectorAll('.date').forEach(x=>x.classList.toggle('on',x.dataset.d===date));document.querySelector('.date.on')?.scrollIntoView({inline:'center',block:'nearest'});break}}}
+      first=false;
+      box.innerHTML=r.slots.length?r.slots.map(s=>`<button class="time" data-t="${s}">${s}</button>`).join(''):'<div class="muted" style="grid-column:1/-1">Bu kunga bo\'sh vaqt yo\'q</div>';
+      box.querySelectorAll('.time').forEach(x=>x.onclick=()=>{haptic();box.querySelectorAll('.on').forEach(y=>y.classList.remove('on'));x.classList.add('on');time=x.dataset.t;$('#ok').disabled=false})
+    }catch(e){box.innerHTML=esc(e.message)}
+  }
+  document.querySelectorAll('.date:not(.off)').forEach(x=>x.onclick=()=>{haptic();document.querySelectorAll('.date.on').forEach(y=>y.classList.remove('on'));x.classList.add('on');date=x.dataset.d;loadTimes()});
+  $('#ok').onclick=async()=>{
+    const btn=$('#ok');btn.disabled=true;btn.textContent='Yuborilmoqda…';phone=$('#ph').value;
+    try{await api('/book',{barber:b.id,services:ids,date,time,phone,note:$('#nt').value});localStorage.setItem('phone',phone);
+      try{tg.HapticFeedback.notificationOccurred('success')}catch(e){}
+      S.stack=[];S.tab='bookings';
+      setPage(`<div class="center"><div class="big">✅</div><h1 style="color:var(--text)">Bron yuborildi!</h1><p>${esc(b.name)} tasdiqlashi bilan Telegram orqali xabar beramiz.<br><br><b style="color:var(--text)">${date.split('-').reverse().join('.')} · ${time}</b></p></div><div class="wrap"><button class="btn" onclick="go('bookings')">Bronlarimga o'tish</button></div>`)
+    }catch(e){toast(e.message);btn.disabled=false;btn.textContent='Bron qilish';if(/band/.test(e.message))loadTimes()}
+  };
+  loadTimes();
+}
+
+/* ---------- MY BOOKINGS ---------- */
+async function Bookings(seg=S.seg||'up'){
+  S.seg=seg;setPage(`<h1 class="large">Bronlarim</h1><div class="seg"><button class="${seg==='up'?'on':''}" onclick="Bookings('up')">Kelgusi</button><button class="${seg==='past'?'on':''}" onclick="Bookings('past')">Tarix</button></div><div id="bl"><div class="sk" style="height:120px"></div></div>`);
+  try{
+    const all=await api('/my/bookings');const act=k=>['pending','confirmed'].includes(k.status);
+    const rows=all.filter(k=>seg==='up'?act(k):!act(k));
+    $('#bl').innerHTML=rows.length?rows.map(k=>`<div class="card" style="cursor:default"><div class="body"><div class="row"><span class="name">${esc(k.barber_name)}</span><span class="pill p-${k.status}">${ST[k.status]}</span></div>
+      <div class="muted">${esc(k.services)}</div><div style="margin:8px 0"><b>🕐 ${k.date.split('-').reverse().join('.')} · ${k.time}</b> <span class="muted">· ${money(k.total)}</span></div>
+      <div class="muted">📍 ${esc(k.address||'')}</div>
+      <div style="display:flex;gap:8px;margin-top:10px">${act(k)?`<button class="btn red sm" onclick="cancelB(${k.id})">Bekor qilish</button><a class="btn sec sm" style="text-decoration:none" href="https://www.google.com/maps/search/?api=1&query=${k.lat},${k.lng}" onclick="openLink(event,this.href)">🗺 Yo'l</a>`:''}
+      ${k.status==='done'&&!k.rating?`<button class="btn sm" onclick="rate(${k.id})">⭐ Baho berish</button>`:''}${k.rating?`<span class="star">${'★'.repeat(k.rating)}</span>`:''}</div></div></div>`).join(''):`<div class="center"><div class="big">📅</div><p>${seg==='up'?'Kelgusi bronlar yo\'q':'Tarix bo\'sh'}</p></div>`;
+  }catch(e){$('#bl').innerHTML=`<div class="center">${esc(e.message)}</div>`}
+}
+async function cancelB(id){const ok=tg?.showConfirm?await new Promise(r=>tg.showConfirm('Bronni bekor qilasizmi?',r)):confirm('Bronni bekor qilasizmi?');if(!ok)return;try{await api(`/bookings/${id}/cancel`,{});toast('Bekor qilindi');Bookings()}catch(e){toast(e.message)}}
+function rate(id){
+  let r=5;const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;background:#0006;z-index:90;display:flex;align-items:flex-end';
+  const draw=()=>{o.innerHTML=`<div style="background:var(--card);width:100%;border-radius:20px 20px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom))"><h3 style="margin:0 0 10px;text-align:center">Xizmatni baholang</h3><div style="text-align:center;font-size:40px">${[1,2,3,4,5].map(i=>`<span class="star" data-i="${i}">${i<=r?'★':'☆'}</span>`).join('')}</div><div class="list" style="margin:12px 0;background:var(--fill)"><div class="field"><textarea id="rt" rows="3" placeholder="Fikringiz (ixtiyoriy)"></textarea></div></div><button class="btn" id="rs">Yuborish</button></div>`;o.querySelectorAll('[data-i]').forEach(s=>s.onclick=()=>{r=+s.dataset.i;const t=$('#rt').value;draw();$('#rt').value=t});$('#rs').onclick=async()=>{try{await api('/review',{booking:id,rating:r,text:$('#rt').value});o.remove();toast('Rahmat!');Bookings()}catch(e){toast(e.message)}}};
+  o.onclick=e=>{if(e.target===o)o.remove()};draw();document.body.appendChild(o);
+}
+
+/* ---------- PROFILE / BARBER ---------- */
+async function Profile(){
+  setPage('<div class="sk" style="margin-top:20px"></div>');
+  try{S.me=await api('/me')}catch(e){return setPage(`<div class="center">${esc(e.message)}</div>`)}
+  const b=S.me.barber;
+  if(!b)return setPage(`<h1 class="large">Profil</h1><div class="card" style="cursor:default;padding:24px;text-align:center"><div class="big">✂️</div><h2 style="margin:0;color:var(--text);font-size:22px;text-transform:none">Siz barbermisiz?</h2><p class="muted">Ro'yxatdan o'ting, joylashuvingizni belgilang — yaqin atrofdagi mijozlar sizni topib, onlayn bron qilishadi.</p><button class="btn" onclick="push(()=>BarberForm())">Barber sifatida qo'shilish</button></div>
+  <div class="muted" style="text-align:center;margin-top:20px">Mijoz sifatida bron qilish uchun "Barberlar" bo'limiga o'ting</div>`);
+  BarberDash();
+}
+async function BarberDash(seg=S.bseg||'new'){
+  S.bseg=seg;const b=S.me.barber;
+  setPage(`<h1 class="large">Barber paneli</h1><div class="list"><div class="li"><div class="photo" ${ph(b)} style="width:56px;height:56px;border-radius:50%;font-size:24px">${initial(b)}</div><div class="grow"><b>${esc(b.name)}</b><div class="muted">${esc(b.shop||'')} · ${b.active?'🟢 Faol':'⚪️ O\'chirilgan'}</div></div><button class="btn sec sm" onclick="push(()=>BarberForm(true))">Tahrirlash</button></div></div>
+  <div id="st" class="stat" style="margin-top:14px"></div>
+  <div class="seg"><button class="${seg==='new'?'on':''}" onclick="BarberDash('new')">So'rovlar</button><button class="${seg==='today'?'on':''}" onclick="BarberDash('today')">Bugun</button><button class="${seg==='all'?'on':''}" onclick="BarberDash('all')">Barchasi</button></div><div id="bl"></div>`);
+  try{
+    const r=await api('/barber/bookings'),today=new Date().toISOString().slice(0,10),loc=new Date();const td=`${loc.getFullYear()}-${String(loc.getMonth()+1).padStart(2,'0')}-${String(loc.getDate()).padStart(2,'0')}`;
+    $('#st').innerHTML=`<div><b>${r.month_done}</b><span class="muted">30 kunda mijoz</span></div><div><b style="font-size:17px;line-height:30px">${money(r.month_sum)}</b><span class="muted">30 kunda daromad</span></div>`;
+    let rows=r.bookings.filter(k=>!['cancelled'].includes(k.status)||seg==='all');
+    if(seg==='new')rows=rows.filter(k=>k.status==='pending');if(seg==='today')rows=rows.filter(k=>k.date===td&&k.status!=='cancelled');
+    $('#bl').innerHTML=rows.length?rows.map(k=>`<div class="card" style="cursor:default"><div class="body"><div class="row"><span class="name">${esc(k.client_name)}</span><span class="pill p-${k.status}">${ST[k.status]}</span></div>
+    <div class="muted">${esc(k.services)}</div><div style="margin:6px 0"><b>🕐 ${k.date.split('-').reverse().join('.')} · ${k.time}</b> <span class="muted">· ${money(k.total)}</span></div>${k.note?`<div class="muted">💬 ${esc(k.note)}</div>`:''}
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><a class="btn sec sm" style="text-decoration:none" href="tel:${esc(k.client_phone)}">📞 ${esc(k.client_phone)}</a>
+    ${k.status==='pending'?`<button class="btn sm" onclick="setSt(${k.id},'confirmed')">✅ Tasdiqlash</button><button class="btn red sm" onclick="setSt(${k.id},'cancelled')">Rad etish</button>`:''}
+    ${k.status==='confirmed'?`<button class="btn sm" onclick="setSt(${k.id},'done')">✔️ Bajarildi</button><button class="btn red sm" onclick="setSt(${k.id},'noshow')">Kelmadi</button>`:''}</div></div></div>`).join(''):`<div class="center"><div class="big">🗓</div><p>Hozircha bron yo'q</p></div>`;
+  }catch(e){$('#bl').innerHTML=`<div class="center">${esc(e.message)}</div>`}
+}
+async function setSt(id,s){try{await api(`/barber/bookings/${id}/status`,{status:s});haptic();BarberDash()}catch(e){toast(e.message)}}
+
+function BarberForm(edit){
+  const b=edit?S.me.barber:{name:'',shop:'',phone:'',bio:'',address:'',lat:null,lng:null,work_start:'09:00',work_end:'20:00',days:'1111110',active:1,services:[{name:'Soch olish',price:70000,minutes:30}]};
+  const f={...b,services:b.services.map(s=>({...s}))};
+  const draw=()=>{
+    setPage(`<h1 class="large" style="font-size:28px">${edit?'Profilni tahrirlash':'Ro\'yxatdan o\'tish'}</h1>
+    <div style="text-align:center;margin:8px 0 14px"><div class="photo" id="pv" ${ph(f)} style="width:110px;height:110px;border-radius:50%;margin:auto;font-size:44px">${initial(f)}</div>${edit?`<label class="btn sec sm" style="margin-top:10px">📷 Rasm yuklash<input type="file" id="pf" accept="image/*" hidden></label>`:'<div class="muted" style="margin-top:8px">Rasmni ro\'yxatdan so\'ng qo\'shasiz</div>'}</div>
+    <h2>Asosiy</h2><div class="list">${[['name','Ism *','text'],['shop','Salon nomi','text'],['phone','Telefon *','tel'],['address','Manzil (mo\'ljal)','text']].map(([k,l,t])=>`<div class="field"><label>${l}</label><input data-k="${k}" type="${t}" value="${esc(f[k])}"></div>`).join('')}<div class="field"><label>O'zingiz haqingizda</label><textarea data-k="bio" rows="3" maxlength="500">${esc(f.bio)}</textarea></div></div>
+    <h2>Joylashuv *</h2><div class="list"><div class="li"><div class="grow">${f.lat?`📍 ${(+f.lat).toFixed(5)}, ${(+f.lng).toFixed(5)}`:'<span class="muted">Belgilanmagan</span>'}<div class="muted">Salon ichida turib tugmani bosing — mijozlar sizni shu nuqta bo'yicha topadi</div></div><button class="btn sec sm" id="gl">📍 Joylashuvim</button></div></div>
+    <h2>Ish vaqti</h2><div class="list"><div class="li"><div class="grow">Boshlanish</div><input type="time" data-k="work_start" value="${f.work_start}"></div><div class="li"><div class="grow">Tugash</div><input type="time" data-k="work_end" value="${f.work_end}"></div></div>
+    <div class="days" style="padding-top:12px">${DAYS.map((d,i)=>`<button data-day="${i}" class="${f.days[i]==='1'?'on':''}">${d}</button>`).join('')}</div>
+    <h2>Xizmatlar va narxlar *</h2><div class="list"><div class="svcrow muted" style="font-size:12px;padding-bottom:0"><span>Nomi</span><span>Narx (so'm)</span><span>Daqiqa</span><span></span></div>${f.services.map((s,i)=>`<div class="svcrow"><input data-s="${i}" data-f="name" value="${esc(s.name)}" placeholder="Soch olish"><input data-s="${i}" data-f="price" type="number" inputmode="numeric" value="${s.price}"><input data-s="${i}" data-f="minutes" type="number" inputmode="numeric" value="${s.minutes}"><button class="back" style="color:var(--red);background:none;border:0;font-size:20px" data-del="${i}">✕</button></div>`).join('')}<div class="li" onclick="addSvc()" style="color:var(--blue)">＋ Xizmat qo'shish</div></div>
+    ${edit?`<h2>Ko'rinish</h2><div class="list"><div class="li"><div class="grow">Mijozlarga ko'rinsin</div><input type="checkbox" id="act" ${f.active?'checked':''} style="width:24px;height:24px"></div></div>`:''}
+    <div class="wrap" style="margin-top:22px"><button class="btn" id="sv">${edit?'Saqlash':'Ro\'yxatdan o\'tish'}</button></div><div style="height:30px"></div>`,navbar(edit?'Tahrirlash':'Barber bo\'lish'));
+    document.querySelectorAll('[data-k]').forEach(i=>i.oninput=()=>f[i.dataset.k]=i.value);
+    document.querySelectorAll('[data-s]').forEach(i=>i.oninput=()=>f.services[i.dataset.s][i.dataset.f]=i.dataset.f==='name'?i.value:+i.value);
+    document.querySelectorAll('[data-day]').forEach(x=>x.onclick=()=>{const a=f.days.split('');a[x.dataset.day]=a[x.dataset.day]==='1'?'0':'1';f.days=a.join('');x.classList.toggle('on')});
+    document.querySelectorAll('[data-del]').forEach(x=>x.onclick=()=>{f.services.splice(x.dataset.del,1);draw()});
+    window.addSvc=()=>{f.services.push({name:'',price:50000,minutes:30});draw()};
+    $('#gl').onclick=async()=>{const l=await getLoc();if(!l)return toast('Joylashuvga ruxsat bering');f.lat=l.lat;f.lng=l.lng;draw()};
+    const pf=$('#pf');if(pf)pf.onchange=async e=>{try{const img=await shrink(e.target.files[0]);const r=await api('/barber/photo',{image:img});f.photo=r.photo;S.me.barber.photo=r.photo;toast('Rasm yuklandi');draw()}catch(x){toast(x.message)}};
+    $('#sv').onclick=async()=>{const a=$('#act');if(a)f.active=a.checked?1:0;
+      try{await api('/barber/save',f);toast(edit?'Saqlandi':'Xush kelibsiz! Endi rasm qo\'shing');S.stack=[];S.me=await api('/me');BarberDash()}catch(e){toast(e.message)}};
+  };draw();
+}
+function shrink(file){return new Promise((res,rej)=>{if(!file)return rej(new Error('Rasm tanlanmadi'));const im=new Image();im.onload=()=>{const m=900,k=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.82))};im.onerror=()=>rej(new Error('Rasm ochilmadi'));im.src=URL.createObjectURL(file)})}
+
+if(qs.get('tab')==='profile')S.tab='profile';
+render();
+</script>
+</body>
+</html>
