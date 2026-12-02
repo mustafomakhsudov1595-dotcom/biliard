@@ -60,6 +60,15 @@ async function notifyStatus(env, b, k) {
   if (t) await say(env, k.client_id, t);
 }
 
+async function freed(env, barberId, date, origin) {
+  const rows = await q(env, 'SELECT tg_id FROM waitlist WHERE barber_id=? AND date=?', barberId, date);
+  if (!rows.length) return;
+  const b = await barber(env, { id: barberId }); if (!b) return;
+  await run(env, 'DELETE FROM waitlist WHERE barber_id=? AND date=?', barberId, date);
+  for (const r of rows) await say(env, r.tg_id, `🔔 <b>Vaqt bo'shadi!</b>\n💈 ${esc(b.name)} · ${date.split('-').reverse().join('.')}\nTez bron qiling — boshqalar ham kutmoqda 👇`, ikb([[{ text: '📅 Bron qilish', web_app: wa(origin || ORIGIN, `?barber=${b.id}`) }]]));
+}
+const ORIGIN = 'https://barber-book.uchrashuvlar-mini-app.workers.dev';
+
 /* ---------- auth ---------- */
 const hex = buf => [...new Uint8Array(buf)].map(x => x.toString(16).padStart(2, '0')).join('');
 async function verify(env, initData) {
@@ -79,7 +88,8 @@ async function verify(env, initData) {
 async function barbers(env, lat, lng, search) {
   const t = nowT();
   const rows = await q(env, `SELECT b.*, COALESCE(r.avg,0) rating, COALESCE(r.cnt,0) reviews,
-    (SELECT MIN(price) FROM services WHERE barber_id=b.id) price_from FROM barbers b
+    (SELECT MIN(price) FROM services WHERE barber_id=b.id) price_from,
+    (SELECT 1 FROM verified WHERE barber_id=b.id) verified, (SELECT first_discount FROM deals WHERE barber_id=b.id) discount FROM barbers b
     LEFT JOIN (SELECT barber_id, AVG(rating) avg, COUNT(*) cnt FROM reviews GROUP BY barber_id) r ON r.barber_id=b.id
     WHERE b.active=1 AND b.lat IS NOT NULL`);
   const out = [];
@@ -100,14 +110,16 @@ async function barber(env, { id, tg_id }) {
   const st = await one(env, 'SELECT AVG(rating) a, COUNT(*) c FROM reviews WHERE barber_id=?', b.id);
   b.rating = Math.round((st.a || 0) * 10) / 10; b.reviews_count = st.c;
   b.open_now = isOpen(b, t); b.promoted = isPromo(b, t);
+  b.verified = !!(await one(env, 'SELECT 1 x FROM verified WHERE barber_id=?', b.id));
+  b.discount = (await one(env, 'SELECT first_discount d FROM deals WHERE barber_id=?', b.id))?.d || 0;
   return b;
 }
-async function freeSlots(env, b, date, minutes) {
+async function freeSlots(env, b, date, minutes, excludeId = 0) {
   if (b.days[wdOf(date)] !== '1') return [];
   if (await one(env, 'SELECT 1 x FROM days_off WHERE barber_id=? AND date=?', b.id, date)) return [];
   const t = nowT(); if (date < t.date) return [];
   const cutoff = date === t.date ? t.min + 10 : -1;
-  const busy = await q(env, "SELECT start, minutes FROM bookings WHERE barber_id=? AND date=? AND status IN ('pending','confirmed')", b.id, date);
+  const busy = await q(env, "SELECT start, minutes FROM bookings WHERE barber_id=? AND date=? AND status IN ('pending','confirmed') AND id!=?", b.id, date, excludeId);
   const out = []; const we = toMin(b.work_end);
   for (let s = toMin(b.work_start); s + minutes <= we; s += 30)
     if (s > cutoff && busy.every(x => s + minutes <= x.start || s >= x.start + x.minutes)) out.push(hm(s));
@@ -271,7 +283,7 @@ async function api(req, env, url) {
     const b = await barber(env, { id: +g[1] });
     if (!b || !b.active) return fail('Topilmadi', 404);
     delete b.tg_id;
-    b.reviews = await q(env, 'SELECT client_name,rating,text,created_at FROM reviews WHERE barber_id=? ORDER BY id DESC LIMIT 20', b.id);
+    b.reviews = await q(env, 'SELECT r.client_name,r.rating,r.text,r.created_at,(SELECT text FROM review_replies WHERE review_id=r.id) reply FROM reviews r WHERE r.barber_id=? ORDER BY r.id DESC LIMIT 20', b.id);
     b.gallery = (await q(env, 'SELECT id FROM gallery WHERE barber_id=? ORDER BY id DESC', b.id)).map(r => `/gal/${r.id}`);
     b.days_off = (await q(env, 'SELECT date FROM days_off WHERE barber_id=? AND date>=?', b.id, nowT().date)).map(r => r.date);
     return json(b);
@@ -279,8 +291,8 @@ async function api(req, env, url) {
   if (m === 'GET' && path === '/api/slots') {
     const b = await barber(env, { id: +sp.get('barber') }); if (!b) return fail('Topilmadi', 404);
     const ids = (sp.get('services') || '').split(',').map(Number);
-    const minutes = b.services.filter(s => ids.includes(s.id)).reduce((a, s) => a + s.minutes, 0) || 30;
-    return json({ slots: await freeSlots(env, b, sp.get('date'), minutes), minutes });
+    const minutes = +sp.get('minutes') || b.services.filter(s => ids.includes(s.id)).reduce((a, s) => a + s.minutes, 0) || 30;
+    return json({ slots: await freeSlots(env, b, sp.get('date'), minutes, +sp.get('exclude') || 0), minutes });
   }
   if (m === 'POST' && path === '/api/book') {
     const b = await barber(env, { id: +body.barber });
@@ -294,11 +306,13 @@ async function api(req, env, url) {
     if (!(await freeSlots(env, b, body.date, minutes)).includes(body.time)) return fail("Bu vaqt band bo'lib qoldi, boshqasini tanlang", 409);
     const n = await one(env, "SELECT COUNT(*) c FROM bookings WHERE client_id=? AND status IN ('pending','confirmed') AND date>=?", user.id, nowT().date);
     if (n.c >= 5) return fail("Faol bronlar soni 5 tadan oshmasin");
-    const start = toMin(body.time), total = chosen.reduce((a, s) => a + s.price, 0), svc = chosen.map(s => s.name).join(', ');
+    const prev = await one(env, "SELECT 1 x FROM bookings WHERE client_id=? AND barber_id=? AND status IN ('pending','confirmed','done')", user.id, b.id);
+    const gross = chosen.reduce((a, s) => a + s.price, 0), total = !prev && b.discount ? Math.round(gross * (100 - b.discount) / 100) : gross;
+    const start = toMin(body.time), svc = chosen.map(s => s.name).join(', ');
     // atomik: band bo'lsa qo'shilmaydi
     const r = await run(env, `INSERT INTO bookings(barber_id,client_id,client_name,client_phone,services,total,minutes,date,start,note)
       SELECT ?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM bookings WHERE barber_id=? AND date=? AND status IN ('pending','confirmed') AND start < ? AND start+minutes > ?)`,
-      b.id, user.id, name, phone, svc, total, minutes, body.date, start, clean(body.note, 200), b.id, body.date, start + minutes, start);
+      b.id, user.id, name, phone, svc, total, minutes, body.date, start, (!prev && b.discount ? `[−${b.discount}% birinchi tashrif] ` : '') + clean(body.note, 200), b.id, body.date, start + minutes, start);
     if (!r.meta.changes) return fail("Bu vaqt band bo'lib qoldi, boshqasini tanlang", 409);
     const k = await one(env, 'SELECT * FROM bookings WHERE id=?', r.meta.last_row_id);
     await run(env, 'INSERT INTO profiles(tg_id,phone) VALUES(?,?) ON CONFLICT(tg_id) DO UPDATE SET phone=excluded.phone', user.id, phone);
@@ -318,6 +332,7 @@ async function api(req, env, url) {
     await run(env, "UPDATE bookings SET status='cancelled' WHERE id=?", k.id);
     const b = await barber(env, { id: k.barber_id });
     if (b) await say(env, b.tg_id, `❌ Mijoz bronni bekor qildi (#${k.id})\n👤 ${esc(k.client_name)} · ${fmt(k)}`);
+    await freed(env, k.barber_id, k.date, url.origin);
     return json({ ok: true });
   }
   if (m === 'POST' && path === '/api/review') {
@@ -348,6 +363,8 @@ async function api(req, env, url) {
     else b = { id: (await run(env, 'INSERT INTO barbers(name,shop,phone,bio,address,lat,lng,work_start,work_end,days,active,tg_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', ...vals, user.id)).meta.last_row_id };
     await env.DB.batch([env.DB.prepare('DELETE FROM services WHERE barber_id=?').bind(b.id),
       ...svcs.map(s => env.DB.prepare('INSERT INTO services(barber_id,name,price,minutes) VALUES(?,?,?,?)').bind(b.id, s.name, s.price, s.minutes))]);
+    const disc = Math.max(0, Math.min(50, Math.round(+body.discount || 0)));
+    await run(env, 'INSERT INTO deals(barber_id,first_discount) VALUES(?,?) ON CONFLICT(barber_id) DO UPDATE SET first_discount=excluded.first_discount', b.id, disc);
     return json({ id: b.id });
   }
   if (m === 'POST' && path === '/api/barber/photo') {
@@ -373,6 +390,7 @@ async function api(req, env, url) {
     if (!ok.includes(body.status)) return fail('Bu amal mumkin emas');
     await run(env, 'UPDATE bookings SET status=? WHERE id=?', body.status, k.id); k.status = body.status;
     await notifyStatus(env, b, k);
+    if (['cancelled', 'noshow'].includes(body.status)) await freed(env, b.id, k.date, url.origin);
     return json({ ok: true });
   }
 
@@ -412,6 +430,58 @@ async function api(req, env, url) {
     for (const t of ['favorites', 'profiles', 'nudges', 'ai_chat', 'ai_ctx', 'admins']) await run(env, `DELETE FROM ${t} WHERE tg_id=?`, user.id);
     await run(env, 'DELETE FROM users WHERE tg_id=?', user.id);
     return json({ ok: true });
+  }
+
+  if (m === 'POST' && (g = path.match(/^\/api\/bookings\/(\d+)\/reschedule$/))) {
+    const k = await one(env, 'SELECT * FROM bookings WHERE id=? AND client_id=?', +g[1], user.id);
+    if (!k || !['pending', 'confirmed'].includes(k.status)) return fail('Bron topilmadi', 404);
+    const b = await barber(env, { id: k.barber_id });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(body.date || '') || !/^\d{2}:\d{2}$/.test(body.time || '')) return fail("Sana yoki vaqt noto'g'ri");
+    if (!(await freeSlots(env, b, body.date, k.minutes, k.id)).includes(body.time)) return fail("Bu vaqt band, boshqasini tanlang", 409);
+    const start = toMin(body.time);
+    const r = await run(env, `UPDATE bookings SET date=?, start=?, status='pending', reminded=0 WHERE id=? AND NOT EXISTS (SELECT 1 FROM bookings WHERE barber_id=? AND id!=? AND date=? AND status IN ('pending','confirmed') AND start < ? AND start+minutes > ?)`,
+      body.date, start, k.id, b.id, k.id, body.date, start + k.minutes, start);
+    if (!r.meta.changes) return fail("Bu vaqt band bo'lib qoldi", 409);
+    const nk = await one(env, 'SELECT * FROM bookings WHERE id=?', k.id);
+    await say(env, b.tg_id, `🔄 <b>Bron ko'chirildi #${k.id}</b>\n\n👤 ${esc(k.client_name)} · 📞 ${esc(k.client_phone)}\n✂️ ${esc(k.services)}\n❌ Eski: ${fmt(k)}\n🕐 Yangi: ${fmt(nk)}`,
+      ikb([[{ text: '✅ Tasdiqlash', callback_data: `bk:confirmed:${k.id}` }, { text: '❌ Rad etish', callback_data: `bk:cancelled:${k.id}` }]]));
+    await say(env, k.client_id, `🔄 Bron yangi vaqtga ko'chirildi: <b>${fmt(nk)}</b>. Barber qayta tasdiqlashi bilan xabar beramiz.`);
+    await freed(env, b.id, k.date, url.origin);
+    return json({ ok: true });
+  }
+  if (m === 'POST' && path === '/api/waitlist') {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(body.date || '')) return fail("Sana noto'g'ri");
+    await run(env, 'INSERT OR IGNORE INTO waitlist(tg_id,barber_id,date) VALUES(?,?,?)', user.id, +body.barber, body.date);
+    return json({ ok: true });
+  }
+  if (m === 'POST' && path === '/api/report') {
+    const reason = clean(body.reason, 300); if (reason.length < 3) return fail('Sababini yozing');
+    const b = await barber(env, { id: +body.barber }); if (!b) return fail('Topilmadi', 404);
+    await run(env, 'INSERT INTO reports(barber_id,tg_id,reason) VALUES(?,?,?)', b.id, user.id, reason);
+    for (const a of await q(env, 'SELECT tg_id FROM admins')) await say(env, a.tg_id, `🚩 <b>Shikoyat</b>\n💈 ${esc(b.name)} (#${b.id})\n👤 ${user.id}\n💬 ${esc(reason)}`);
+    return json({ ok: true });
+  }
+  if (m === 'GET' && path === '/api/barber/reviews') {
+    const b = await barber(env, { tg_id: user.id }); if (!b) return fail('Barber emas', 403);
+    return json(await q(env, 'SELECT r.id,r.client_name,r.rating,r.text,r.created_at,(SELECT text FROM review_replies WHERE review_id=r.id) reply FROM reviews r WHERE r.barber_id=? ORDER BY r.id DESC LIMIT 50', b.id));
+  }
+  if (m === 'POST' && path === '/api/barber/reply') {
+    const b = await barber(env, { tg_id: user.id }); const rv = await one(env, 'SELECT * FROM reviews WHERE id=?', +body.review);
+    if (!b || !rv || rv.barber_id !== b.id) return fail('Topilmadi', 404);
+    const text = clean(body.text, 300); if (!text) return fail('Javob yozing');
+    await run(env, 'INSERT OR REPLACE INTO review_replies(review_id,text) VALUES(?,?)', rv.id, text);
+    await say(env, rv.client_id, `💬 <b>${esc(b.name)}</b> sharhingizga javob berdi:\n\n«${esc(text)}»`);
+    return json({ ok: true });
+  }
+  if (m === 'POST' && path === '/api/barber/announce') {
+    const b = await barber(env, { tg_id: user.id }); if (!b) return fail('Barber emas', 403);
+    const text = clean(body.text, 200); if (text.length < 3) return fail("Matn yozing");
+    const day = nowT().date;
+    if (await one(env, 'SELECT 1 x FROM announces WHERE barber_id=? AND day=?', b.id, day)) return fail("Bugun e'lon allaqachon yuborilgan (kuniga 1 marta)", 429);
+    await run(env, 'INSERT INTO announces(barber_id,day) VALUES(?,?)', b.id, day);
+    const to = await q(env, 'SELECT f.tg_id FROM favorites f LEFT JOIN profiles p ON p.tg_id=f.tg_id WHERE f.barber_id=? AND (p.notify IS NULL OR p.notify=1)', b.id);
+    for (const r of to) await say(env, r.tg_id, `📣 <b>${esc(b.name)}</b>\n${esc(text)}`, ikb([[{ text: '📅 Bron qilish', web_app: wa(url.origin, `?barber=${b.id}`) }]]));
+    return json({ sent: to.length });
   }
   if (path === '/api/favorites') {
     if (m === 'GET') return json((await q(env, 'SELECT barber_id FROM favorites WHERE tg_id=?', user.id)).map(r => r.barber_id));
@@ -523,6 +593,8 @@ async function onMessage(env, m, o) {
     const code = text.split(' ')[1];
     if (code && env.ADMIN_CODE && code === env.ADMIN_CODE) { await run(env, 'INSERT OR IGNORE INTO admins(tg_id) VALUES(?)', m.from.id); return say(env, chat, '✅ Siz admin bo\'ldingiz. Reklama so\'rovlari sizga keladi.'); }
     if (!await one(env, 'SELECT 1 x FROM admins WHERE tg_id=?', m.from.id)) return;
+    const vm = text.match(/^\/admin verify (\d+)/);
+    if (vm) { await run(env, 'INSERT OR IGNORE INTO verified(barber_id) VALUES(?)', +vm[1]); return say(env, chat, `✔️ Barber #${vm[1]} tasdiqlandi.`); }
     if (text.includes('demo_off')) { await run(env, 'DELETE FROM services WHERE barber_id IN (SELECT id FROM barbers WHERE tg_id<0)'); await run(env, 'DELETE FROM barbers WHERE tg_id<0'); return say(env, chat, "🧹 Demo barberlar o'chirildi."); }
     const s = await one(env, "SELECT (SELECT COUNT(*) FROM users) u,(SELECT COUNT(*) FROM barbers) b,(SELECT COUNT(*) FROM bookings) k,(SELECT COUNT(*) FROM bookings WHERE status='done') d");
     return say(env, chat, `📊 Foydalanuvchilar: ${s.u}\n💈 Barberlar: ${s.b}\n📅 Bronlar: ${s.k}\n✔️ Bajarilgan: ${s.d}`);
@@ -538,14 +610,14 @@ async function onCallback(env, c) {
     if (!k || !['pending', 'confirmed'].includes(k.status)) return ack('Bron topilmadi', true);
     await run(env, "UPDATE bookings SET status='cancelled' WHERE id=?", k.id);
     const b = await barber(env, { id: k.barber_id }); if (b) await say(env, b.tg_id, `❌ Mijoz bronni bekor qildi (#${k.id})\n👤 ${esc(k.client_name)} · ${fmt(k)}`);
-    await finish('❌ Bekor qilindi'); return ack();
+    await freed(env, k.barber_id, k.date); await finish('❌ Bekor qilindi'); return ack();
   }
   if (kind === 'bk') {
     const b = await barber(env, { tg_id: uid }), k = await one(env, 'SELECT * FROM bookings WHERE id=?', +id);
     if (!b || !k || k.barber_id !== b.id) return ack("Ruxsat yo'q", true);
     if (k.status !== 'pending') return ack(`Allaqachon: ${ST[k.status]}`, true);
     await run(env, 'UPDATE bookings SET status=? WHERE id=?', a, k.id); k.status = a;
-    await notifyStatus(env, b, k); await finish(ST[a]); return ack('Bajarildi');
+    await notifyStatus(env, b, k); if (a === 'cancelled') await freed(env, b.id, k.date); await finish(ST[a]); return ack('Bajarildi');
   }
   if (kind === 'pr') {
     if (!await one(env, 'SELECT 1 x FROM admins WHERE tg_id=?', uid)) return ack("Ruxsat yo'q", true);
@@ -563,6 +635,12 @@ async function onCallback(env, c) {
     }
     return ack();
   }
+}
+
+async function digest(env, o) {
+  const t = nowT(); if (t.min !== 480) return; // har kuni 08:00
+  const rows = await q(env, "SELECT b.tg_id, b.name, COUNT(*) n, MIN(k.start) first FROM bookings k JOIN barbers b ON b.id=k.barber_id WHERE k.date=? AND k.status IN ('pending','confirmed') AND b.tg_id>0 GROUP BY b.id", t.date);
+  for (const r of rows) await say(env, r.tg_id, `☀️ Xayrli tong, <b>${esc(r.name)}</b>!\nBugun <b>${r.n} ta</b> bron bor, birinchisi ${hm(r.first)} da.`, ikb([[{ text: '📋 Panelni ochish', web_app: wa(o, '?tab=profile') }]]));
 }
 
 async function nudges(env, o) {
@@ -587,11 +665,45 @@ async function reminders(env) {
   }
 }
 
+
+/* ---------- Xarita plitkalari proksisi (foydalanuvchi tarmog'i tashqi plitka serverlarga yetmasa ham ishlaydi) ---------- */
+const TILE_UP = {
+  voyager: (z, x, y) => `https://${'abc'[(x + y) % 3]}.basemaps.cartocdn.com/rastr/voyager/${z}/${x}/${y}.png`,
+  dark: (z, x, y) => `https://${'abc'[(x + y) % 3]}.basemaps.cartocdn.com/dark_all/${z}/${x}/${y}.png`,
+  osm: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
+  sat: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
+};
+async function tileRoute(req, url, ctx) {
+  const m = url.pathname.match(/^\/tiles\/(voyager|dark|osm|sat)\/(\d+)\/(\d+)\/(\d+)$/);
+  if (!m) return new Response('yo\'q', { status: 404 });
+  const [style, z, x, y] = [m[1], +m[2], +m[3], +m[4]], n = 2 ** z;
+  if (z > 19 || x >= n || y >= n) return new Response('yo\'q', { status: 404 });
+  if (z >= 7) { // ochiq proksi bo'lib qolmasligi uchun: faqat O'rta Osiyo hududi
+    const lng = (x + 0.5) / n * 360 - 180, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 0.5) / n))) * 180 / Math.PI;
+    if (lat < 34 || lat > 48 || lng < 52 || lng > 78) return new Response('yo\'q', { status: 404 });
+  }
+  const cache = caches.default, key = new Request(url.origin + url.pathname);
+  const hit = await cache.match(key); if (hit) return hit;
+  const order = style === 'sat' ? ['sat'] : [style, style === 'osm' ? 'voyager' : 'osm'];
+  for (const st of order) {
+    try {
+      const r = await fetch(TILE_UP[st](z, x, y), { headers: { 'User-Agent': 'BarberBook/1.0 (Telegram Mini App)', Accept: 'image/png,image/jpeg,*/*' }, cf: { cacheTtl: 604800, cacheEverything: true } });
+      if (r.ok) {
+        const res = new Response(r.body, { headers: { 'content-type': r.headers.get('content-type') || 'image/png', 'cache-control': 'public, max-age=604800', 'access-control-allow-origin': '*' } });
+        ctx.waitUntil(cache.put(key, res.clone()));
+        return res;
+      }
+    } catch { /* keyingisini sinaymiz */ }
+  }
+  return new Response('plitka yo\'q', { status: 404 });
+}
+
 /* ---------- kirish nuqtasi ---------- */
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     try {
+      if (url.pathname.startsWith('/tiles/')) return await tileRoute(req, url, ctx);
       if (url.pathname.startsWith('/api/')) return await api(req, env, url);
       if (url.pathname.startsWith('/gal/')) {
         const r = await one(env, 'SELECT data FROM gallery WHERE id=?', +url.pathname.slice(5));
@@ -613,5 +725,5 @@ export default {
     } catch (e) { console.log('error', e); return fail('Server xatosi', 500); }
     return env.ASSETS.fetch(req);
   },
-  async scheduled(_e, env, ctx) { ctx.waitUntil(reminders(env)); ctx.waitUntil(nudges(env, env.PUBLIC_URL || 'https://barber-book.uchrashuvlar-mini-app.workers.dev')); },
+  async scheduled(_e, env, ctx) { ctx.waitUntil(reminders(env)); ctx.waitUntil(digest(env, env.PUBLIC_URL || ORIGIN)); ctx.waitUntil(nudges(env, env.PUBLIC_URL || 'https://barber-book.uchrashuvlar-mini-app.workers.dev')); },
 };

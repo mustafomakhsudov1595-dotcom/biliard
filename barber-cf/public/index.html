@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Barber Book</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="/vendor/qrcode.js"></script>
+<link rel="stylesheet" href="/vendor/leaflet.css">
+<script src="/vendor/leaflet.js"></script>
 <style>
 :root{--bg:#f2f2f7;--card:#fff;--text:#000;--sub:#8e8e93;--sep:rgba(60,60,67,.18);--blue:#007aff;--green:#34c759;--red:#ff3b30;--orange:#ff9500;--fill:rgba(118,118,128,.12);--glass:rgba(249,249,249,.82);--shadow:0 1px 3px rgba(0,0,0,.06),0 8px 24px rgba(0,0,0,.06)}
 @media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--text:#fff;--sub:#98989f;--sep:rgba(84,84,88,.5);--fill:rgba(118,118,128,.24);--glass:rgba(29,29,31,.82);--shadow:none}}
@@ -263,8 +263,8 @@ async function loadList(){
     const ads=rows.filter(b=>b.promoted);
     const rail=ads.length&&!S.q?`<h2 class="hl">🚀 Tavsiya etilgan</h2><div class="rail">${ads.map(b=>`<div class="mini rise" onclick="push(()=>Detail(${b.id}))"><div class="photo" ${ph(b)}>${initial(b)}<span class="tb">TOP</span></div><div class="body"><div class="row"><b>${esc(b.name)}</b><span>${stars(b.rating)} <small class="muted">${b.rating||''}</small></span></div><div class="muted" style="font-size:13px">${b.distance!=null?'📍 '+dist(b.distance)+' · ':''}${b.price_from?money(b.price_from)+' dan':''}</div></div></div>`).join('')}</div><h2 class="hl" style="margin-top:0">Barchasi</h2>`:'';
     box.innerHTML=rail+(!S.loc?`<div class="muted" style="margin:0 20px 10px">📍 Joylashuv ruxsati berilmagan — masofa ko'rsatilmaydi. <a href="#" onclick="event.preventDefault();askLoc()" style="color:var(--blue)">Yoqish</a></div>`:'')+
-    rows.map((b,i)=>`<div class="card rise ${b.promoted?'goldcard':''}" style="animation-delay:${Math.min(i,8)*70}ms" onclick="push(()=>Detail(${b.id}))"><div class="photo" ${ph(b)}>${initial(b)}${b.promoted?'<span class="tb">🚀 TOP</span>':''}<button class="heart ${S.favs.has(b.id)?'on':''}" onclick="event.stopPropagation();fav(${b.id},this)">${S.favs.has(b.id)?'❤️':'🤍'}</button><span class="badge ${b.open_now?'open':'closed'}">${b.open_now?'● Ochiq':'Yopiq'}</span></div>
-      <div class="body"><div class="row"><span class="name">${esc(b.name)}</span><span>${stars(b.rating)} <b>${b.rating||'—'}</b> <span class="muted">(${b.reviews})</span></span></div>
+    rows.map((b,i)=>`<div class="card rise ${b.promoted?'goldcard':''}" style="animation-delay:${Math.min(i,8)*70}ms" onclick="push(()=>Detail(${b.id}))"><div class="photo" ${ph(b)}>${initial(b)}${b.promoted?'<span class="tb">🚀 TOP</span>':''}<button class="heart ${S.favs.has(b.id)?'on':''}" onclick="event.stopPropagation();fav(${b.id},this)">${S.favs.has(b.id)?'❤️':'🤍'}</button><span class="badge ${b.open_now?'open':'closed'}">${b.open_now?'● Ochiq':'Yopiq'}</span>${b.discount?`<span class="badge" style="position:absolute;bottom:12px;left:12px;top:auto;background:#ff3b30;color:#fff">🎁 −${b.discount}%</span>`:''}</div>
+      <div class="body"><div class="row"><span class="name">${esc(b.name)}${b.verified?' <span style="color:var(--blue);font-size:16px">✔</span>':''}</span><span>${stars(b.rating)} <b>${b.rating||'—'}</b> <span class="muted">(${b.reviews})</span></span></div>
       <div class="muted">${esc(b.shop||'')}${b.shop?' · ':''}${esc(b.address||'')}</div>
       <div class="row" style="margin-top:6px"><span class="muted">${b.distance!=null?'📍 '+dist(b.distance):''}</span><b>${b.price_from?money(b.price_from)+' dan':''}</b></div></div></div>`).join('');
   }catch(e){box.innerHTML=`<div class="center"><div class="big">⚠️</div><p>${esc(e.message)}</p></div>`}
@@ -281,29 +281,40 @@ async function Detail(id){
   function draw(){
     const tot=b.services.filter(s=>sel.has(s.id)),sum=tot.reduce((a,s)=>a+s.price,0),min=tot.reduce((a,s)=>a+s.minutes,0);
     setPage(`<div class="hero" ${ph(b)}>${initial(b)}</div>
-    <div class="sheet"><div class="row"><div><div style="font-size:26px;font-weight:700">${esc(b.name)}</div><div class="muted">${esc(b.shop||'')}</div></div><span class="badge ${b.open_now?'open':'closed'}" style="background:var(--card)">${b.open_now?'● Ochiq':'Yopiq'}</span></div>
+    <div class="sheet"><div class="row"><div><div style="font-size:26px;font-weight:700">${esc(b.name)}${b.verified?' <span style="color:var(--blue);font-size:20px">✔</span>':''}</div><div class="muted">${esc(b.shop||'')}</div></div><span class="badge ${b.open_now?'open':'closed'}" style="background:var(--card)">${b.open_now?'● Ochiq':'Yopiq'}</span></div>
     <div style="margin:8px 0;font-size:19px">${stars(b.rating)} <b>${b.rating||'—'}</b> <span class="muted" style="font-size:15px">· ${b.reviews_count} ta sharh · ${b.work_start}–${b.work_end}</span></div>
-    ${b.bio?`<p class="muted" style="margin:6px 0 0">${esc(b.bio)}</p>`:''}</div>
+    ${b.bio?`<p class="muted" style="margin:6px 0 0">${esc(b.bio)}</p>`:''}${b.discount?`<div style="margin-top:10px;background:linear-gradient(135deg,#ff453a22,#ff9f0a22);border-radius:14px;padding:10px 14px;font-weight:600">🎁 Birinchi tashrifga −${b.discount}% chegirma</div>`:''}</div>
     <div style="display:flex;gap:10px;margin:14px 16px 0"><a class="btn sec sm" style="flex:1;text-decoration:none" href="${map}" target="_blank" onclick="openLink(event,this.href)">🗺 Xaritada</a><a class="btn sec sm" style="flex:1;text-decoration:none" href="tel:${esc(b.phone)}">📞 Qo'ng'iroq</a><button class="btn sec sm" id="fv" style="width:auto">${S.favs.has(b.id)?'❤️':'🤍'}</button><button class="btn sec sm" id="sh" style="width:auto">🔗</button></div>
     ${b.gallery&&b.gallery.length?`<h2>Ish namunalari</h2><div class="gal">${b.gallery.map(u=>`<img loading="lazy" src="${u}">`).join('')}</div>`:''}<div id="dmap" style="margin-top:14px"></div><div class="muted" style="margin:10px 20px 0">📍 ${esc(b.address||'')}<br>🗓 ${days.join(', ')}</div>
     <h2>Xizmatlar</h2><div class="list">${b.services.map(s=>`<div class="li ${sel.has(s.id)?'sel':''}" onclick="T(${s.id})"><div class="check">✓</div><div class="grow">${esc(s.name)}<div class="muted">${s.minutes} daqiqa</div></div><b>${money(s.price)}</b></div>`).join('')}</div>
-    ${b.reviews.length?`<h2>Sharhlar</h2><div class="list">${b.reviews.map(r=>`<div class="li"><div class="grow"><div class="row"><b>${esc(r.client_name||'Mijoz')}</b>${stars(r.rating)}</div>${r.text?`<div class="muted">${esc(r.text)}</div>`:''}</div></div>`).join('')}</div>`:''}
+    ${b.reviews.length?`<h2>Sharhlar</h2><div class="list">${b.reviews.map(r=>`<div class="li"><div class="grow"><div class="row"><b>${esc(r.client_name||'Mijoz')}</b>${stars(r.rating)}</div>${r.text?`<div class="muted">${esc(r.text)}</div>`:''}${r.reply?`<div style="margin-top:6px;padding:8px 12px;border-radius:12px;background:var(--fill);font-size:14px"><b>💈 Barber javobi:</b> ${esc(r.reply)}</div>`:''}</div></div>`).join('')}</div>`:''}
+    <div class="wrap" style="margin-top:14px;text-align:center"><a href="#" id="rp" class="muted" style="font-size:13px">🚩 Shikoyat qilish</a></div>
     <div style="height:90px"></div>
     <div class="sticky"><button class="btn" id="go" ${sel.size?'':'disabled'}>${sel.size?`Davom etish · ${money(sum)} · ${min} daq`:'Xizmatni tanlang'}</button></div>`,navbar(b.name));
     $('#go').onclick=()=>push(()=>Booking(b,[...sel]));
     initMini('dmap',b);
+    $('#rp').onclick=async e=>{e.preventDefault();const reason=prompt('Shikoyat sababi:');if(!reason)return;try{await api('/report',{barber:b.id,reason});toast('Shikoyat yuborildi, rahmat')}catch(x){toast(x.message)}};
     $('#fv').onclick=()=>fav(b.id,$('#fv'));
     $('#sh').onclick=()=>{const u='https://t.me/share/url?url='+encodeURIComponent(shareLink(b.id))+'&text='+encodeURIComponent(b.name+' — onlayn bron');tg?tg.openTelegramLink(u):window.open(u)};
   }
   window.T=i=>{haptic();sel.has(i)?sel.delete(i):sel.add(i);const y=scrollY;draw();scrollTo(0,y)};
   draw();
 }
-function tiles(){return L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark()?'dark_all':'rastr/voyager'}/{z}/{x}/{y}{r}.png`,{maxZoom:19,subdomains:'abcd',attribution:'© OpenStreetMap © CARTO'})}
+function addTiles(map,style){
+  // Plitkalar o'z serverimiz orqali (/tiles) olinadi — foydalanuvchi tarmog'ida tashqi serverlar bloklangan bo'lsa ham ishlaydi
+  const chain=style==='sat'?['sat']:[style||'voyager','osm'];let i=0,loaded=0,bad=0,layer,timer;
+  const mk=()=>{layer=L.tileLayer(`/tiles/${chain[i]}/{z}/{x}/{y}`,{maxZoom:19,detectRetina:true,attribution:chain[i]==='sat'?'© Esri':'© OpenStreetMap © CARTO'}).addTo(map);
+    layer.on('tileload',()=>{loaded++;bad=0;clearTimeout(timer);const n=map.getContainer().parentNode.querySelector('#mnote');if(n)n.style.display='none'});
+    layer.on('tileerror',()=>{if(++bad>=3)next()});
+    clearTimeout(timer);timer=setTimeout(()=>{if(!loaded)next()},5000)};
+  const next=()=>{if(i<chain.length-1){map.removeLayer(layer);i++;bad=0;mk()}else{const n=map.getContainer().parentNode.querySelector('#mnote');if(n&&!loaded)n.style.display='block'}};
+  mk();return{get layer(){return layer}};
+}
 function pinIcon(b,sel){return L.divIcon({className:'',iconSize:[46,56],iconAnchor:[23,56],html:`<div class="pin ${b.promoted?'gold':''} ${b.open_now?'':'closed'} ${sel?'sel':''}"><div class="pin-in" style="background-image:${b.photo?`url('${esc(b.photo)}'),`:''}linear-gradient(135deg,#3a3a3c,#1c1c1e)">${b.photo?'':esc(b.name[0])}</div></div>`})}
 function initMini(id,b){
   const el=document.getElementById(id);if(!el||typeof L==='undefined'){if(el)el.remove();return}
   const m=L.map(el,{zoomControl:false,dragging:false,scrollWheelZoom:false,touchZoom:false,doubleClickZoom:false,attributionControl:false}).setView([b.lat,b.lng],16);
-  tiles().addTo(m);L.marker([b.lat,b.lng],{icon:pinIcon(b)}).addTo(m);
+  addTiles(m);L.marker([b.lat,b.lng],{icon:pinIcon(b)}).addTo(m);
   el.onclick=()=>{const u=`https://www.google.com/maps/search/?api=1&query=${b.lat},${b.lng}`;tg?tg.openLink(u):window.open(u)};
 }
 async function fav(id,el){haptic('medium');try{const r=await api('/favorites',{barber:id});r.fav?S.favs.add(id):S.favs.delete(id);if(el){el.textContent=r.fav?'❤️':'🤍';el.classList.remove('on');void el.offsetWidth;el.classList.add('on')}}catch(e){toast(e.message)}}
@@ -318,7 +329,7 @@ function Booking(b,ids){
   const off=new Set(b.days_off||[]);const work=d=>b.days[(d.getDay()+6)%7]==='1'&&!off.has(iso(d));
   let first=true,date=iso(dates.find(work)||dates[0]),time=null,phone=(S.prof&&S.prof.phone)||localStorage.getItem('phone')||'';
   setPage(`<h1 class="large" style="font-size:28px">Vaqtni tanlang</h1>
-  <div class="list"><div class="li"><div class="grow"><b>${esc(b.name)}</b><div class="muted">${svcs.map(s=>esc(s.name)).join(', ')}</div></div><b>${money(sum)}</b></div></div>
+  <div class="list"><div class="li"><div class="grow"><b>${esc(b.name)}</b><div class="muted">${svcs.map(s=>esc(s.name)).join(', ')}</div></div><b>${money(sum)}</b></div>${b.discount?`<div class="li" style="color:#ff3b30"><span>🎁</span><div class="grow">Birinchi tashrifga −${b.discount}%</div><b>${money(Math.round(sum*(100-b.discount)/100))}</b></div>`:''}</div>
   <h2>Sana</h2><div class="dates">${dates.map(d=>`<button class="date ${iso(d)===date?'on':''} ${work(d)?'':'off'}" data-d="${iso(d)}" ${work(d)?'':'disabled'}><small>${DAYL[d.getDay()]}</small><b>${d.getDate()}</b><small>${MON[d.getMonth()].slice(0,3)}</small></button>`).join('')}</div>
   <h2>Bo'sh vaqtlar</h2><div id="times" class="times"></div>
   <h2>Ma'lumotlaringiz</h2><div class="list"><div class="field"><label>Telefon raqam</label><input id="ph" type="tel" inputmode="tel" placeholder="+998 90 123 45 67" value="${esc(phone)}"></div><div class="field"><label>Izoh (ixtiyoriy)</label><textarea id="nt" rows="2" maxlength="200" placeholder="Masalan: sochni qisqa qilib">${esc(S.pickStyle?'AI tanlagan uslub: '+S.pickStyle:'')}</textarea></div></div>
@@ -328,7 +339,8 @@ function Booking(b,ids){
     try{let r=await api(`/slots?barber=${b.id}&date=${date}&services=${ids.join(',')}`);
       if(!r.slots.length&&first){first=false;for(const d of dates){if(iso(d)<=date||!work(d))continue;const r2=await api(`/slots?barber=${b.id}&date=${iso(d)}&services=${ids.join(',')}`);if(r2.slots.length){date=iso(d);r=r2;document.querySelectorAll('.date').forEach(x=>x.classList.toggle('on',x.dataset.d===date));document.querySelector('.date.on')?.scrollIntoView({inline:'center',block:'nearest'});break}}}
       first=false;
-      box.innerHTML=r.slots.length?r.slots.map(s=>`<button class="time" data-t="${s}">${s}</button>`).join(''):'<div class="muted" style="grid-column:1/-1">Bu kunga bo\'sh vaqt yo\'q</div>';
+      box.innerHTML=r.slots.length?r.slots.map(s=>`<button class="time" data-t="${s}">${s}</button>`).join(''):`<div style="grid-column:1/-1"><div class="muted" style="margin-bottom:8px">Bu kunga bo'sh vaqt yo'q</div><button class="btn sec sm" id="wl">🔔 Bo'shaganda xabar bering</button></div>`;
+      if($('#wl'))$('#wl').onclick=async()=>{try{await api('/waitlist',{barber:b.id,date});toast("Kutish ro'yxatiga qo'shildik ✅ Vaqt bo'shasa xabar beramiz")}catch(e){toast(e.message)}};
       box.querySelectorAll('.time').forEach(x=>x.onclick=()=>{haptic();box.querySelectorAll('.on').forEach(y=>y.classList.remove('on'));x.classList.add('on');time=x.dataset.t;$('#ok').disabled=false})
     }catch(e){box.innerHTML=esc(e.message)}
   }
@@ -353,7 +365,7 @@ async function Bookings(seg=S.seg||'up'){
     $('#bl').innerHTML=rows.length?rows.map(k=>`<div class="card" style="cursor:default"><div class="body"><div class="row"><span class="name">${esc(k.barber_name)}</span><span class="pill p-${k.status}">${ST[k.status]}</span></div>
       <div class="muted">${esc(k.services)}</div><div style="margin:8px 0"><b>🕐 ${k.date.split('-').reverse().join('.')} · ${k.time}</b> <span class="muted">· ${money(k.total)}</span></div>
       <div class="muted">📍 ${esc(k.address||'')}</div>
-      <div style="display:flex;gap:8px;margin-top:10px">${act(k)?`<button class="btn red sm" onclick="cancelB(${k.id})">Bekor qilish</button><a class="btn sec sm" style="text-decoration:none" href="https://www.google.com/maps/search/?api=1&query=${k.lat},${k.lng}" onclick="openLink(event,this.href)">🗺 Yo'l</a>`:''}
+      <div style="display:flex;gap:8px;margin-top:10px">${act(k)?`<button class="btn red sm" onclick="cancelB(${k.id})">Bekor qilish</button><button class="btn sec sm" onclick='push(()=>ReschedP(${JSON.stringify({id:k.id,barber_id:k.barber_id,minutes:k.minutes,date:k.date,time:k.time})}))'>🔄 Ko'chirish</button><a class="btn sec sm" style="text-decoration:none" href="https://www.google.com/maps/search/?api=1&query=${k.lat},${k.lng}" onclick="openLink(event,this.href)">🗺 Yo'l</a>`:''}
       ${k.status==='done'&&!k.rating?`<button class="btn sm" onclick="rate(${k.id})">⭐ Baho berish</button>`:''}${k.rating?stars(k.rating):''}${!act(k)&&k.status!=='cancelled'?`<button class="btn sec sm" onclick="push(()=>Detail(${k.barber_id}))">🔁 Qayta yozilish</button>`:''}</div></div></div>`).join(''):`<div class="center"><div class="big">📅</div><p>${seg==='up'?'Kelgusi bronlar yo\'q':'Tarix bo\'sh'}</p></div>`;
   }catch(e){$('#bl').innerHTML=`<div class="center">${esc(e.message)}</div>`}
 }
@@ -370,23 +382,27 @@ function rate(id){
 
 /* ---------- XARITA ---------- */
 async function MapView(){
-  setPage('<div id="map"></div><button class="fab" id="loc" style="bottom:calc(80px + env(safe-area-inset-bottom))">🎯</button><div id="mc"></div>');app.firstChild.style.animation='none';
-  if(typeof L==='undefined')return $('#map').innerHTML='<div class="center">Xarita yuklanmadi. Internetni tekshiring.</div>';
-  if(!S.loc&&!S.locAsked){S.locAsked=1;S.loc=await getLoc()}
-  const c=S.loc?[S.loc.lat,S.loc.lng]:[41.3111,69.2797];
-  const m=S.mapObj=L.map('map',{zoomControl:false,attributionControl:true}).setView(c,13);tiles().addTo(m);
-  m.invalidateSize();
-  const meMark=()=>S.loc&&L.marker([S.loc.lat,S.loc.lng],{icon:L.divIcon({className:'',iconSize:[18,18],html:'<div class="me"></div>'}),interactive:false,zIndexOffset:-500}).addTo(m);meMark();
-  let rows=[];try{const p=new URLSearchParams();if(S.loc){p.set('lat',S.loc.lat);p.set('lng',S.loc.lng)}rows=await api('/barbers?'+p)}catch(e){toast(e.message)}
-  const marks={};let selId=null;
-  rows.forEach((b,i)=>{const mk=L.marker([b.lat,b.lng],{icon:pinIcon(b),zIndexOffset:b.promoted?1000:0}).addTo(m);marks[b.id]=mk;
-    mk.on('click',e=>{L.DomEvent.stopPropagation(e);haptic();if(selId)marks[selId].setIcon(pinIcon(rows.find(x=>x.id===selId)));selId=b.id;mk.setIcon(pinIcon(b,true));m.flyTo([b.lat,b.lng],Math.max(m.getZoom(),15),{duration:.6});
-      $('#mc').innerHTML=`<div class="mcard"><div class="row" style="align-items:flex-start;gap:12px"><div class="ph2" ${ph(b)}>${initial(b)}</div><div style="flex:1;min-width:0"><div class="row"><b style="font-size:18px">${esc(b.name)}</b>${b.promoted?'<span class="tb" style="position:static">TOP</span>':''}</div><div class="muted" style="font-size:14px">${esc(b.shop||'')}</div><div style="margin:3px 0">${stars(b.rating)} <b>${b.rating||'—'}</b> <span class="muted">(${b.reviews})</span></div><div class="muted" style="font-size:14px">${b.distance!=null?'📍 '+dist(b.distance)+' · ':''}${b.open_now?'🟢 Ochiq':'⚪️ Yopiq'}${b.price_from?' · '+money(b.price_from)+' dan':''}</div></div></div>
-      <div style="display:flex;gap:10px;margin-top:12px"><a class="btn sec sm" style="flex:1;text-decoration:none" href="https://www.google.com/maps/dir/?api=1&destination=${b.lat},${b.lng}" onclick="openLink(event,this.href)">🧭 Yo'nalish</a><button class="btn sm" style="flex:1.4" onclick="S.mapKeep=1;push(()=>Detail(${b.id}))">Bron qilish</button></div></div>`});
-  });
-  m.on('click',()=>{$('#mc').innerHTML='';if(selId){marks[selId].setIcon(pinIcon(rows.find(x=>x.id===selId)));selId=null}});
-  const pts=rows.slice(0,4).map(b=>[b.lat,b.lng]);if(S.loc)pts.push(c);if(pts.length>1)m.fitBounds(pts,{padding:[60,60],maxZoom:15});
-  $('#loc').onclick=async()=>{haptic();const l=await getLoc();if(l){S.loc=l;m.flyTo([l.lat,l.lng],15,{duration:.8});meMark()}else toast('Joylashuvga ruxsat bering')};
+  setPage('<div id="map"></div><div id="mnote" class="muted" style="display:none;position:fixed;top:12px;left:16px;right:16px;z-index:7;background:var(--glass);backdrop-filter:blur(14px);padding:10px 14px;border-radius:14px;font-size:14px">⚠️ Xarita fonini yuklab bo\'lmadi — internetni tekshiring. Pinlar baribir ishlaydi.</div><button class="fab" id="loc" style="bottom:calc(80px + env(safe-area-inset-bottom))">🎯</button><button class="fab" id="lst" style="bottom:calc(134px + env(safe-area-inset-bottom))">☰</button><div id="mc"></div>');
+  app.firstChild.style.animation='none';
+  const P=new URLSearchParams();const fetchRows=async()=>{const p=new URLSearchParams();if(S.loc){p.set('lat',S.loc.lat);p.set('lng',S.loc.lng)}return api('/barbers?'+p)};
+  if(typeof L==='undefined'){ // zaxira: xarita kutubxonasi yuklanmasa — ro'yxat
+    let rows=[];try{rows=await fetchRows()}catch(e){}
+    $('#map').outerHTML=`<div class="page"><h1 class="large">Barberlar</h1><div class="list">${rows.map(b=>`<div class="li" onclick="push(()=>Detail(${b.id}))"><div class="avs" ${ph(b)}>${initial(b)}</div><div class="grow"><b>${esc(b.name)}</b><div class="muted" style="font-size:14px">${esc(b.address||'')}</div></div><a class="btn sec sm" href="https://www.google.com/maps/search/?api=1&query=${b.lat},${b.lng}" onclick="event.stopPropagation();openLink(event,this.href)">🗺</a></div>`).join('')}</div></div>`;
+    document.querySelectorAll('.fab').forEach(x=>x.remove());return}
+  const m=S.mapObj=L.map('map',{zoomControl:false,attributionControl:true}).setView(S.loc?[S.loc.lat,S.loc.lng]:[41.3111,69.2797],S.loc?14:12);
+  addTiles(m);m.invalidateSize();setTimeout(()=>m.invalidateSize(),300);setTimeout(()=>m.invalidateSize(),1200);
+  const layer=L.layerGroup().addTo(m);let me=null,rows=[],selId=null;
+  const setMe=()=>{if(me)m.removeLayer(me);if(S.loc)me=L.marker([S.loc.lat,S.loc.lng],{icon:L.divIcon({className:'',iconSize:[18,18],html:'<div class="me"></div>'}),interactive:false,zIndexOffset:-500}).addTo(m)};
+  const card=b=>{$('#mc').innerHTML=`<div class="mcard"><div class="row" style="align-items:flex-start;gap:12px"><div class="ph2" ${ph(b)}>${initial(b)}</div><div style="flex:1;min-width:0"><div class="row"><b style="font-size:18px">${esc(b.name)}${b.verified?' <span style="color:var(--blue)">✔</span>':''}</b>${b.promoted?'<span class="tb" style="position:static">TOP</span>':''}</div><div class="muted" style="font-size:14px">${esc(b.shop||'')}</div><div style="margin:3px 0">${stars(b.rating)} <b>${b.rating||'—'}</b> <span class="muted">(${b.reviews})</span></div><div class="muted" style="font-size:14px">${b.distance!=null?'📍 '+dist(b.distance)+' · ':''}${b.open_now?'🟢 Ochiq':'⚪️ Yopiq'}${b.price_from?' · '+money(b.price_from)+' dan':''}</div></div></div>
+    <div style="display:flex;gap:10px;margin-top:12px"><a class="btn sec sm" style="flex:1;text-decoration:none" href="https://www.google.com/maps/dir/?api=1&destination=${b.lat},${b.lng}" onclick="openLink(event,this.href)">🧭 Yo'nalish</a><button class="btn sm" style="flex:1.4" onclick="push(()=>Detail(${b.id}))">Bron qilish</button></div></div>`};
+  const draw=()=>{layer.clearLayers();rows.forEach(b=>{const mk=L.marker([b.lat,b.lng],{icon:pinIcon(b,b.id===selId),zIndexOffset:b.promoted?1000:0}).addTo(layer);
+    mk.on('click',e=>{L.DomEvent.stopPropagation(e);haptic();selId=b.id;draw();m.flyTo([b.lat,b.lng],Math.max(m.getZoom(),15),{duration:.6});card(b)})})};
+  try{rows=await fetchRows();draw();const pts=rows.slice(0,4).map(b=>[b.lat,b.lng]);if(S.loc)pts.push([S.loc.lat,S.loc.lng]);if(pts.length>1)m.fitBounds(pts,{padding:[60,60],maxZoom:15});else if(pts.length)m.setView(pts[0],14);setMe()}catch(e){toast(e.message)}
+  m.on('click',()=>{$('#mc').innerHTML='';if(selId){selId=null;draw()}});
+  const locate=async(fly)=>{const l=await getLoc();if(!l){if(fly)toast('Joylashuvga ruxsat bering (Telegram → sozlamalar)');return}S.loc=l;setMe();if(fly)m.flyTo([l.lat,l.lng],15,{duration:.8});try{rows=await fetchRows();draw()}catch(e){}};
+  $('#loc').onclick=()=>{haptic();locate(true)};
+  $('#lst').onclick=()=>{haptic();S.tab='home';S.filter='near';render()};
+  if(!S.loc)locate(false).then(()=>{if(S.loc&&S.mapObj===m){m.flyTo([S.loc.lat,S.loc.lng],14,{duration:.8})}}); // kutmasdan, fonda
 }
 
 /* ---------- REYTING ---------- */
@@ -451,7 +467,7 @@ async function BarberDash(seg=S.bseg||'new'){
   S.bseg=seg;const b=S.me.barber;
   setPage(`<h1 class="large">Barber paneli</h1>${profSeg('panel')}<div class="list"><div class="li"><div class="photo" ${ph(b)} style="width:56px;height:56px;border-radius:50%;font-size:24px">${initial(b)}</div><div class="grow"><b>${esc(b.name)}</b><div class="muted">${esc(b.shop||'')} · ${b.active?'🟢 Faol':'⚪️ O\'chirilgan'}</div></div><button class="btn sec sm" onclick="push(()=>BarberForm(true))">Tahrirlash</button></div></div>
   <div id="st" class="stat" style="margin-top:14px"></div><div id="pr"></div>
-  <div class="list tools">${[['🔗','Havola va QR-kod','ShareP'],['🖼','Ish namunalari','GalleryP'],['🗓','Dam kunlari','OffP'],['➕',"Qo'lda bron qo'shish",'ManualP'],['📊','Statistika','StatsP']].map(([i,t,f])=>`<div class="li" onclick="push(()=>${f}())"><span style="font-size:22px">${i}</span><div class="grow">${t}</div><span class="muted">›</span></div>`).join('')}</div>
+  <div class="list tools">${[['🔗','Havola va QR-kod','ShareP'],['🖼','Ish namunalari','GalleryP'],['🗓','Dam kunlari','OffP'],['➕',"Qo'lda bron qo'shish",'ManualP'],['💬','Sharhlar va javoblar','ReviewsP'],['📣',"E'lon yuborish",'AnnounceP'],['📊','Statistika','StatsP']].map(([i,t,f])=>`<div class="li" onclick="push(()=>${f}())"><span style="font-size:22px">${i}</span><div class="grow">${t}</div><span class="muted">›</span></div>`).join('')}</div>
   <div class="seg"><button class="${seg==='new'?'on':''}" onclick="BarberDash('new')">So'rovlar</button><button class="${seg==='today'?'on':''}" onclick="BarberDash('today')">Bugun</button><button class="${seg==='all'?'on':''}" onclick="BarberDash('all')">Barchasi</button></div><div id="bl"></div>${foot()}`);
   try{
     const r=await api('/barber/bookings'),today=new Date().toISOString().slice(0,10),loc=new Date();const td=`${loc.getFullYear()}-${String(loc.getMonth()+1).padStart(2,'0')}-${String(loc.getDate()).padStart(2,'0')}`;
@@ -521,6 +537,32 @@ async function StatsP(){
   <h2>Eng ko'p so'raladigan xizmatlar</h2><div class="list">${s.services.map(([n,c])=>`<div class="li" style="display:block"><div class="row"><span>${esc(n)}</span><b>${c}</b></div><div class="bar" style="width:${c/mx(s.services)*100}%"></div></div>`).join('')||'<div class="li muted">Hali ma\'lumot yo\'q</div>'}</div>
   <h2>Eng band soatlar</h2><div class="list">${s.hours.map(([n,c])=>`<div class="li" style="display:block"><div class="row"><span>${n}</span><b>${c}</b></div><div class="bar" style="width:${c/mx(s.hours)*100}%"></div></div>`).join('')||'<div class="li muted">Hali ma\'lumot yo\'q</div>'}</div><div style="height:30px"></div>`,navbar('Statistika'));
 }
+async function ReschedP(k){
+  const b=await api('/barbers/'+k.barber_id);const dates=[];const t0=new Date();for(let i=0;i<14;i++)dates.push(new Date(t0.getFullYear(),t0.getMonth(),t0.getDate()+i));
+  const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;const off=new Set(b.days_off||[]);
+  const work=d=>b.days[(d.getDay()+6)%7]==='1'&&!off.has(iso(d));let date=iso(dates.find(work)||dates[0]),time=null;
+  setPage(`<h1 class="large" style="font-size:28px">Bronni ko'chirish</h1><div class="muted" style="margin:0 20px 6px">Hozirgi vaqt: <b>${k.date.split('-').reverse().join('.')} · ${k.time}</b>. Yangi vaqtni barber qayta tasdiqlaydi.</div>
+  <h2>Sana</h2><div class="dates">${dates.map(d=>`<button class="date ${iso(d)===date?'on':''} ${work(d)?'':'off'}" data-d="${iso(d)}" ${work(d)?'':'disabled'}><small>${DAYL[d.getDay()]}</small><b>${d.getDate()}</b><small>${MON[d.getMonth()].slice(0,3)}</small></button>`).join('')}</div>
+  <h2>Bo'sh vaqtlar</h2><div id="rt" class="times"></div><div style="height:90px"></div><div class="sticky"><button class="btn" id="rk" disabled>Ko'chirish</button></div>`,navbar("Ko'chirish"));
+  const load=async()=>{time=null;$('#rk').disabled=true;const r=await api(`/slots?barber=${b.id}&date=${date}&minutes=${k.minutes}&exclude=${k.id}`);
+    $('#rt').innerHTML=r.slots.length?r.slots.map(s=>`<button class="time" data-t="${s}">${s}</button>`).join(''):'<div class="muted" style="grid-column:1/-1">Bu kunga bo\'sh vaqt yo\'q</div>';
+    document.querySelectorAll('#rt .time').forEach(x=>x.onclick=()=>{haptic();document.querySelectorAll('#rt .on').forEach(y=>y.classList.remove('on'));x.classList.add('on');time=x.dataset.t;$('#rk').disabled=false})};
+  document.querySelectorAll('.date:not(.off)').forEach(x=>x.onclick=()=>{haptic();document.querySelectorAll('.date.on').forEach(y=>y.classList.remove('on'));x.classList.add('on');date=x.dataset.d;load()});
+  $('#rk').onclick=async()=>{try{await api(`/bookings/${k.id}/reschedule`,{date,time});toast("Ko'chirildi ✅");S.stack=[];S.tab='bookings';render()}catch(e){toast(e.message);load()}};load();
+}
+async function ReviewsP(){
+  setPage('<div class="sk" style="margin-top:20px"></div>',navbar('Sharhlar'));
+  const rows=await api('/barber/reviews');
+  setPage(`<h1 class="large" style="font-size:28px">Sharhlar</h1>${rows.length?`<div class="list">${rows.map(r=>`<div class="li" style="display:block"><div class="row"><b>${esc(r.client_name||'Mijoz')}</b>${stars(r.rating)}</div>${r.text?`<div class="muted">${esc(r.text)}</div>`:''}
+  ${r.reply?`<div style="margin-top:6px;padding:8px 12px;border-radius:12px;background:var(--fill);font-size:14px"><b>Javobingiz:</b> ${esc(r.reply)}</div>`:`<div style="display:flex;gap:8px;margin-top:8px"><input class="rin" data-r="${r.id}" placeholder="Javob yozing…" style="flex:1;border:0;background:var(--fill);border-radius:10px;padding:8px 12px"><button class="btn sm" data-s="${r.id}">↑</button></div>`}</div>`).join('')}</div>`:`<div class="center"><div class="big">💬</div><p>Hali sharhlar yo'q</p></div>`}`,navbar('Sharhlar'));
+  document.querySelectorAll('[data-s]').forEach(b=>b.onclick=async()=>{const t=document.querySelector(`.rin[data-r="${b.dataset.s}"]`).value;try{await api('/barber/reply',{review:+b.dataset.s,text:t});toast('Javob yuborildi ✅');ReviewsP()}catch(e){toast(e.message)}});
+}
+function AnnounceP(){
+  setPage(`<h1 class="large" style="font-size:28px">E'lon yuborish</h1><div class="muted" style="margin:0 20px 12px">Sevimlilariga qo'shgan mijozlaringizga qisqa xabar: bo'sh soat, aksiya yoki yangilik. Kuniga 1 marta.</div>
+  <div class="list"><div class="field"><label>Xabar matni</label><textarea id="an" rows="4" maxlength="200" placeholder="Masalan: Bugun 16:00 va 17:30 bo'sh, soch + soqol −15%!"></textarea></div></div>
+  <div class="wrap" style="margin-top:14px"><button class="btn" id="as">📣 Yuborish</button></div>`,navbar("E'lon"));
+  $('#as').onclick=async()=>{try{const r=await api('/barber/announce',{text:$('#an').value});toast(`Yuborildi: ${r.sent} kishiga ✅`);back()}catch(e){toast(e.message)}};
+}
 async function setSt(id,s){try{await api(`/barber/bookings/${id}/status`,{status:s});haptic();BarberDash()}catch(e){toast(e.message)}}
 
 function BarberForm(edit){
@@ -531,7 +573,7 @@ function BarberForm(edit){
     <div style="text-align:center;margin:8px 0 14px"><div class="photo" id="pv" ${ph(f)} style="width:110px;height:110px;border-radius:50%;margin:auto;font-size:44px">${initial(f)}</div>${edit?`<label class="btn sec sm" style="margin-top:10px">📷 Rasm yuklash<input type="file" id="pf" accept="image/*" hidden></label>`:'<div class="muted" style="margin-top:8px">Rasmni ro\'yxatdan so\'ng qo\'shasiz</div>'}</div>
     <h2>Asosiy</h2><div class="list">${[['name','Ism *','text'],['shop','Salon nomi','text'],['phone','Telefon *','tel'],['address','Manzil (mo\'ljal)','text']].map(([k,l,t])=>`<div class="field"><label>${l}</label><input data-k="${k}" type="${t}" value="${esc(f[k])}"></div>`).join('')}<div class="field"><label>O'zingiz haqingizda</label><textarea data-k="bio" rows="3" maxlength="500">${esc(f.bio)}</textarea></div></div>
     <h2>Joylashuv *</h2><div class="list"><div class="li"><div class="grow">${f.lat?`📍 ${(+f.lat).toFixed(5)}, ${(+f.lng).toFixed(5)}`:'<span class="muted">Belgilanmagan</span>'}<div class="muted">Salon ichida turib tugmani bosing — mijozlar sizni shu nuqta bo'yicha topadi</div></div><button class="btn sec sm" id="gl">📍 Joylashuvim</button></div></div>
-    <h2>Ish vaqti</h2><div class="list"><div class="li"><div class="grow">Boshlanish</div><input type="time" data-k="work_start" value="${f.work_start}"></div><div class="li"><div class="grow">Tugash</div><input type="time" data-k="work_end" value="${f.work_end}"></div></div>
+    <h2>Aksiya</h2><div class="list"><div class="field"><label>Birinchi tashrif chegirmasi (0–50 %)</label><input data-k="discount" type="number" inputmode="numeric" min="0" max="50" value="${f.discount||0}"></div></div><h2>Ish vaqti</h2><div class="list"><div class="li"><div class="grow">Boshlanish</div><input type="time" data-k="work_start" value="${f.work_start}"></div><div class="li"><div class="grow">Tugash</div><input type="time" data-k="work_end" value="${f.work_end}"></div></div>
     <div class="days" style="padding-top:12px">${DAYS.map((d,i)=>`<button data-day="${i}" class="${f.days[i]==='1'?'on':''}">${d}</button>`).join('')}</div>
     <h2>Xizmatlar va narxlar *</h2><div class="list"><div class="svcrow muted" style="font-size:12px;padding-bottom:0"><span>Nomi</span><span>Narx (so'm)</span><span>Daqiqa</span><span></span></div>${f.services.map((s,i)=>`<div class="svcrow"><input data-s="${i}" data-f="name" value="${esc(s.name)}" placeholder="Soch olish"><input data-s="${i}" data-f="price" type="number" inputmode="numeric" value="${s.price}"><input data-s="${i}" data-f="minutes" type="number" inputmode="numeric" value="${s.minutes}"><button class="back" style="color:var(--red);background:none;border:0;font-size:20px" data-del="${i}">✕</button></div>`).join('')}<div class="li" onclick="addSvc()" style="color:var(--blue)">＋ Xizmat qo'shish</div></div>
     ${edit?`<h2>Ko'rinish</h2><div class="list"><div class="li"><div class="grow">Mijozlarga ko'rinsin</div><input type="checkbox" id="act" ${f.active?'checked':''} style="width:24px;height:24px"></div></div>`:''}
