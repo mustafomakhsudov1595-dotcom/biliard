@@ -104,6 +104,7 @@ async function barber(env, { id, tg_id }) {
 }
 async function freeSlots(env, b, date, minutes) {
   if (b.days[wdOf(date)] !== '1') return [];
+  if (await one(env, 'SELECT 1 x FROM days_off WHERE barber_id=? AND date=?', b.id, date)) return [];
   const t = nowT(); if (date < t.date) return [];
   const cutoff = date === t.date ? t.min + 10 : -1;
   const busy = await q(env, "SELECT start, minutes FROM bookings WHERE barber_id=? AND date=? AND status IN ('pending','confirmed')", b.id, date);
@@ -146,53 +147,106 @@ const ANALYZE_SYS = `Siz professional stilistsiz. Foydalanuvchi selfi yuboradi. 
 "styles":[{"name_uz":"uslub nomi","why_uz":"1-2 gap nega aynan shu yuzga mos","edit_prompt_en":"inglizcha aniq tavsif: soch uzunligi, yon tomonlar, tepa qismi, fade/taper, soch yo'nalishi, soqol o'zgarmaydi"}]}
 Aynan 4 ta turli, amalda ishlaydigan uslub bering (qisqa/o'rta/klassik/zamonaviy xilma-xil), foydalanuvchining soch turi va zichligiga REAL mos bo'lsin. Aniq bilmasangiz confidence ni pasaytiring — o'ylab topmang.`;
 
-async function aiRoutes(req, env, user, path, body) {
-  if (!env.ANTHROPIC_API_KEY) return fail('AI hali sozlanmagan (ANTHROPIC_API_KEY)', 503);
-  if (path === '/api/ai/chat') {
-    if (!(await aiLimit(env, user.id, 'chat', 60))) return fail("Bugungi suhbat limiti tugadi. Ertaga davom eting 🙂", 429);
-    const msgs = (body.messages || []).slice(-12).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: clean(m.content, 1500) })).filter(m => m.content);
-    if (!msgs.length || msgs[msgs.length - 1].role !== 'user') return fail('Savol yozing');
-    while (msgs[0].role !== 'user') msgs.shift();
-    const ctx = body.context ? `\n\nFoydalanuvchi rasmi tahlili (ishoning): ${clean(body.context, 800)}` : '';
-    return json({ reply: await claude(env, { system: CHAT_SYS + ctx, messages: msgs, max: 700 }) });
+
+async function analyzeFace(env, img) {
+  const out = jsonOf(await claude(env, { system: ANALYZE_SYS, max: 1500, messages: [{ role: 'user', content: [imgBlock(img), { type: 'text', text: 'Yuzni tahlil qiling.' }] }] }));
+  if (out.usable && (!Array.isArray(out.styles) || out.styles.length < 4)) { out.usable = false; out.reason = "Tahlil to'liq bo'lmadi, qayta urinib ko'ring"; }
+  if (out.styles) out.styles = out.styles.slice(0, 4).map(s => ({ name_uz: clean(s.name_uz, 60), why_uz: clean(s.why_uz, 300), edit_prompt_en: clean(s.edit_prompt_en, 500) }));
+  return out;
+}
+// Rasmda uslubni chizadi; Claude asl rasm bilan solishtirib tekshiradi (bir marta qayta urinadi)
+async function genStyle(env, img, style, size) {
+  const prompt = `Edit this photo: change ONLY the hairstyle to: ${style}. Keep the exact same person: identical face, facial features, skin tone and texture, facial hair, expression, age, head pose and angle, clothing, background and lighting. Photorealistic result with natural hair texture, realistic hairline and natural shading — no stylization, no cartoon look, no text, no watermark.`;
+  let best = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const fd = new FormData();
+    fd.append('model', 'gpt-image-1'); fd.append('prompt', prompt); fd.append('size', size); fd.append('quality', 'medium'); fd.append('input_fidelity', 'high'); fd.append('output_format', 'jpeg'); fd.append('output_compression', '85'); fd.append('n', '1');
+    fd.append('image', new Blob([bytesOf(img)], { type: 'image/jpeg' }), 'photo.jpg');
+    const r = await fetch('https://api.openai.com/v1/images/edits', { method: 'POST', headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}` }, body: fd });
+    const j = await r.json();
+    if (!r.ok) { if (best) break; throw new Error(j.error?.message?.slice(0, 160) || 'Rasm yaratilmadi'); }
+    const out = j.data[0].b64_json;
+    let v = null;
+    try {
+      v = jsonOf(await claude(env, { max: 300, system: `Siz qat'iy sifat nazoratchisisiz. 1-rasm asl, 2-rasm AI tahriri. Faqat JSON: {"same_person":bool,"only_hair_changed":bool,"matches_style":bool,"realistic":bool,"issues":"qisqa"}. same_person faqat yuz aniq o'sha odam bo'lsa true (yosh, qosh, ko'z, burun, jag', soqol). Shubha bo'lsa false.`,
+        messages: [{ role: 'user', content: [imgBlock(img), { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: out } }, { type: 'text', text: `Kerakli uslub: ${style}` }] }] }));
+    } catch { /* tekshiruv ishlamasa ham natijani qaytaramiz */ }
+    const ok = !!v && v.same_person && v.only_hair_changed && v.matches_style && v.realistic;
+    if (!best || ok) best = { image: out, verified: ok, checked: !!v };
+    if (ok) break;
   }
-  if (path === '/api/ai/analyze') {
-    const img = parseImg(body.image); if (!img) return fail("Rasm noto'g'ri yoki juda katta");
-    if (!(await aiLimit(env, user.id, 'analyze', 6))) return fail('Bugungi rasm tahlili limiti tugadi', 429);
-    const out = jsonOf(await claude(env, { system: ANALYZE_SYS, max: 1500, messages: [{ role: 'user', content: [imgBlock(img), { type: 'text', text: 'Yuzni tahlil qiling.' }] }] }));
-    if (out.usable && (!Array.isArray(out.styles) || out.styles.length < 4)) out.usable = false, out.reason = "Tahlil to'liq bo'lmadi, qayta urinib ko'ring";
-    if (out.styles) out.styles = out.styles.slice(0, 4).map(s => ({ name_uz: clean(s.name_uz, 60), why_uz: clean(s.why_uz, 300), edit_prompt_en: clean(s.edit_prompt_en, 500) }));
-    return json(out);
-  }
-  if (path === '/api/ai/style') {
-    if (!env.OPENAI_API_KEY) return fail('Rasm AI sozlanmagan (OPENAI_API_KEY)', 503);
-    const img = parseImg(body.image); const style = clean(body.edit_prompt_en, 500);
-    if (!img || !style) return fail("Ma'lumot to'liq emas");
-    if (!(await aiLimit(env, user.id, 'style', 24))) return fail('Bugungi rasm limiti tugadi', 429);
-    const prompt = `Edit this photo: change ONLY the hairstyle to: ${style}. Keep the exact same person: identical face, facial features, skin tone and texture, facial hair, expression, age, head pose and angle, clothing, background and lighting. Photorealistic result with natural hair texture, realistic hairline and natural shading — no stylization, no cartoon look, no text, no watermark.`;
-    const size = body.portrait === false ? '1536x1024' : '1024x1536';
-    let best = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const fd = new FormData();
-      fd.append('model', 'gpt-image-1'); fd.append('prompt', prompt); fd.append('size', size); fd.append('quality', 'medium'); fd.append('input_fidelity', 'high'); fd.append('output_format', 'jpeg'); fd.append('output_compression', '85'); fd.append('n', '1');
-      fd.append('image', new Blob([bytesOf(img)], { type: 'image/jpeg' }), 'photo.jpg');
-      const r = await fetch('https://api.openai.com/v1/images/edits', { method: 'POST', headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}` }, body: fd });
-      const j = await r.json();
-      if (!r.ok) { if (best) break; return fail(j.error?.message?.slice(0, 160) || 'Rasm yaratilmadi', 502); }
-      const out = j.data[0].b64_json;
-      // Sifat tekshiruvi: bir xil odammi, faqat soch o'zgardimi, uslubga mosmi, realistikmi
-      let v = null;
+  return best;
+}
+
+async function sendPhoto(env, chat, b64, caption, kb) {
+  const fd = new FormData();
+  fd.append('chat_id', String(chat)); fd.append('caption', caption.slice(0, 1000)); fd.append('parse_mode', 'HTML');
+  if (kb) fd.append('reply_markup', JSON.stringify(kb));
+  fd.append('photo', new Blob([bytesOf(b64)], { type: 'image/jpeg' }), 'style.jpg');
+  try { await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendPhoto`, { method: 'POST', body: fd }); } catch { /* ignore */ }
+}
+
+// Uzoq ishlaydigan ish (tahlil + 4 rasm): Durable Object alarmi ichida, webhook'dan mustaqil
+async function runStyleJob(env, job) {
+  const { chat, img, w, h, origin } = job;
+  try {
+    const an = await analyzeFace(env, img);
+    if (!an.usable) return void await say(env, chat, `😕 ${esc(an.reason || "Rasm mos emas")}\n\nBoshqa, aniqroq selfi yuboring.`);
+    await run(env, 'INSERT OR REPLACE INTO ai_ctx(tg_id,summary) VALUES(?,?)', chat, `Yuz shakli: ${an.face_shape_uz}. Soch: ${an.hair?.type}, ${an.hair?.length}, ${an.hair?.density}. ${an.summary_uz}`);
+    await say(env, chat, `🔍 <b>Tahlil natijasi</b>\n\n👤 Yuz shakli: <b>${esc(an.face_shape_uz)}</b> (aniqlik ${Math.round((an.confidence || 0) * 100)}%)\n💇 Soch: ${esc(an.hair?.type || '—')}, ${esc(an.hair?.length || '')}, ${esc(an.hair?.density || '')}\n\n${esc(an.summary_uz)}\n\n<b>Sizga mos 4 uslub:</b>\n${an.styles.map((s, i) => `${i + 1}. <b>${esc(s.name_uz)}</b> — ${esc(s.why_uz)}`).join('\n')}\n\n🎨 Rasmda chizilmoqda, 1–2 daqiqa…`);
+    const size = h >= w ? '1024x1536' : '1536x1024';
+    let okc = 0;
+    await Promise.allSettled(an.styles.map(async (s, i) => {
       try {
-        v = jsonOf(await claude(env, { max: 300, system: `Siz qat'iy sifat nazoratchisisiz. 1-rasm asl, 2-rasm AI tahriri. Faqat JSON: {"same_person":bool,"only_hair_changed":bool,"matches_style":bool,"realistic":bool,"issues":"qisqa"}. same_person faqat yuz aniq o'sha odam bo'lsa true (yosh, qosh, ko'z, burun, jag', soqol). Shubha bo'lsa false.`,
-          messages: [{ role: 'user', content: [imgBlock(img), { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: out } }, { type: 'text', text: `Kerakli uslub: ${style}` }] }] }));
-      } catch { /* tekshiruv ishlamasa ham natijani qaytaramiz */ }
-      const ok = !!v && v.same_person && v.only_hair_changed && v.matches_style && v.realistic;
-      if (!best || ok) best = { image: out, verified: ok, checked: !!v, issues: v?.issues || '' };
-      if (ok) break;
-    }
-    return json(best);
-  }
-  return fail('Topilmadi', 404);
+        const r = await genStyle(env, img, s.edit_prompt_en, size);
+        okc++;
+        await sendPhoto(env, chat, r.image, `${i + 1}. <b>${esc(s.name_uz)}</b>\n${esc(s.why_uz)}\n\n${r.verified ? "✅ AI tekshiruvidan o'tdi" : "⚠️ Aniqligi past bo'lishi mumkin — yo'l-yo'riq sifatida qarang"}`,
+          ikb([[{ text: '💈 Shu uslub bilan barber topish', web_app: wa(origin, `?style=${encodeURIComponent(s.name_uz)}`) }]]));
+      } catch (e) { await say(env, chat, `⚠️ ${i + 1}-uslub chizilmadi: ${esc(String(e.message).slice(0, 120))}`); }
+    }));
+    await say(env, chat, okc ? "✅ Tayyor! Yoqqan uslub ostidagi tugma orqali barber toping. Savolingiz bo'lsa shu yerga yozing 💬" : "Afsus, rasmlar chizilmadi. Birozdan so'ng qayta urinib ko'ring.");
+  } catch (e) { await say(env, chat, `⚠️ Xatolik: ${esc(String(e.message).slice(0, 150))}`); }
+}
+
+export class StyleJob {
+  constructor(state, env) { this.state = state; this.env = env; }
+  async fetch(req) { await this.state.storage.put('job', await req.json()); await this.state.storage.setAlarm(Date.now() + 100); return new Response('ok'); }
+  async alarm() { const job = await this.state.storage.get('job'); if (!job) return; await this.state.storage.delete('job'); await runStyleJob(this.env, job); }
+}
+
+const MENU = new Set(['💈 Barber topish', '📅 Bronlarim', '📍 Yaqin barberlar', "✂️ Barber sifatida qo'shilish", '✨ AI Stilist', '👤 Profilim', '🧹 Yangi suhbat']);
+const AI_INTRO = "✨ <b>AI Stilist</b>\n\n📸 <b>Selfi yuboring</b> — yuz shaklingizni aniqlab, o'zingizning rasmingizda 4 xil soch uslubini ko'rsataman.\n💬 <b>Yoki savol yozing</b> — soch, soqol va parvarish bo'yicha maslahat beraman.\n\n💡 Yuzingiz to'g'ri, yorug' joyda, sochni yopmaydigan bosh kiyimsiz va kadrda faqat siz bo'lsin.\n🔒 Rasm saqlanmaydi, faqat tahlil uchun AI xizmatiga yuboriladi. Rasm yuborish bilan shunga rozilik bildirasiz.";
+
+async function aiPhoto(env, m, origin, ctx) {
+  const chat = m.chat.id;
+  if (!env.ANTHROPIC_API_KEY || !env.OPENAI_API_KEY) return say(env, chat, '🔧 AI hozircha ulanmagan. Birozdan so\'ng urinib ko\'ring.');
+  if (!(await aiLimit(env, chat, 'analyze', 6))) return say(env, chat, "Bugungi rasm limiti tugadi. Ertaga davom eting 🙂");
+  const ph = m.photo[m.photo.length - 1];
+  await say(env, chat, '📥 Rasm qabul qilindi, yuzingiz tahlil qilinmoqda…');
+  const f = await tg(env, 'getFile', { file_id: ph.file_id });
+  if (!f?.ok) return say(env, chat, "Rasmni olib bo'lmadi, qayta yuboring.");
+  const buf = new Uint8Array(await (await fetch(`https://api.telegram.org/file/bot${env.BOT_TOKEN}/${f.result.file_path}`)).arrayBuffer());
+  if (buf.length > 3_000_000) return say(env, chat, 'Rasm juda katta. Kichikroq rasm yuboring.');
+  let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+  const stub = env.JOB.get(env.JOB.newUniqueId());
+  await stub.fetch('https://job/run', { method: 'POST', body: JSON.stringify({ chat, img: btoa(bin), w: ph.width, h: ph.height, origin }) });
+}
+
+async function aiText(env, m) {
+  const chat = m.chat.id;
+  if (!env.ANTHROPIC_API_KEY) return say(env, chat, "🔧 AI hozircha ulanmagan.");
+  if (!(await aiLimit(env, chat, 'chat', 60))) return say(env, chat, 'Bugungi suhbat limiti tugadi. Ertaga davom eting 🙂');
+  tg(env, 'sendChatAction', { chat_id: chat, action: 'typing' });
+  await run(env, 'INSERT INTO ai_chat(tg_id,role,content) VALUES(?,?,?)', chat, 'user', clean(m.text, 1500));
+  const hist = (await q(env, 'SELECT role,content FROM ai_chat WHERE tg_id=? ORDER BY id DESC LIMIT 10', chat)).reverse();
+  while (hist.length && hist[0].role !== 'user') hist.shift();
+  const c = await one(env, 'SELECT summary FROM ai_ctx WHERE tg_id=?', chat);
+  try {
+    const reply = await claude(env, { system: CHAT_SYS + (c ? `\n\nFoydalanuvchi rasmi tahlili (ishoning): ${c.summary}` : '') + "\nFoydalanuvchi bilan Telegram botda suhbatlashasiz; rasm yuborsa 4 uslubni rasmda ko'rsata olishingizni eslating.", messages: hist, max: 700 });
+    await run(env, 'INSERT INTO ai_chat(tg_id,role,content) VALUES(?,?,?)', chat, 'assistant', reply);
+    await run(env, 'DELETE FROM ai_chat WHERE tg_id=? AND id NOT IN (SELECT id FROM ai_chat WHERE tg_id=? ORDER BY id DESC LIMIT 20)', chat, chat);
+    return tg(env, 'sendMessage', { chat_id: chat, text: reply });
+  } catch { return say(env, chat, "Hozir javob bera olmadim, birozdan so'ng qayta yozing."); }
 }
 
 /* ---------- API ---------- */
@@ -205,7 +259,6 @@ async function api(req, env, url) {
   const body = m === 'POST' ? await req.json().catch(() => ({})) : {};
   const sp = url.searchParams;
   let g;
-  if (path.startsWith('/api/ai/') && m === 'POST') return aiRoutes(req, env, user, path, body);
 
   if (m === 'GET' && path === '/api/barbers')
     return json(await barbers(env, sp.get('lat') ? +sp.get('lat') : null, sp.get('lng') ? +sp.get('lng') : null, sp.get('q')));
@@ -219,6 +272,8 @@ async function api(req, env, url) {
     if (!b || !b.active) return fail('Topilmadi', 404);
     delete b.tg_id;
     b.reviews = await q(env, 'SELECT client_name,rating,text,created_at FROM reviews WHERE barber_id=? ORDER BY id DESC LIMIT 20', b.id);
+    b.gallery = (await q(env, 'SELECT id FROM gallery WHERE barber_id=? ORDER BY id DESC', b.id)).map(r => `/gal/${r.id}`);
+    b.days_off = (await q(env, 'SELECT date FROM days_off WHERE barber_id=? AND date>=?', b.id, nowT().date)).map(r => r.date);
     return json(b);
   }
   if (m === 'GET' && path === '/api/slots') {
@@ -246,6 +301,7 @@ async function api(req, env, url) {
       b.id, user.id, name, phone, svc, total, minutes, body.date, start, clean(body.note, 200), b.id, body.date, start + minutes, start);
     if (!r.meta.changes) return fail("Bu vaqt band bo'lib qoldi, boshqasini tanlang", 409);
     const k = await one(env, 'SELECT * FROM bookings WHERE id=?', r.meta.last_row_id);
+    await run(env, 'INSERT INTO profiles(tg_id,phone) VALUES(?,?) ON CONFLICT(tg_id) DO UPDATE SET phone=excluded.phone', user.id, phone);
     await notifyNew(env, b, k);
     return json({ id: k.id });
   }
@@ -319,6 +375,99 @@ async function api(req, env, url) {
     await notifyStatus(env, b, k);
     return json({ ok: true });
   }
+
+
+  if (path === '/api/profile') {
+    if (m === 'POST') {
+      const phone = clean(body.phone, 20);
+      if (phone && !PHONE.test(phone)) return fail("Telefon raqamini to'g'ri kiriting");
+      await run(env, 'INSERT INTO profiles(tg_id,phone,notify) VALUES(?,?,?) ON CONFLICT(tg_id) DO UPDATE SET phone=excluded.phone, notify=excluded.notify', user.id, phone || null, body.notify === false || body.notify === 0 ? 0 : 1);
+      return json({ ok: true });
+    }
+    const p = await one(env, 'SELECT phone,notify FROM profiles WHERE tg_id=?', user.id);
+    const st = await one(env, `SELECT COUNT(*) total, COALESCE(SUM(status='done'),0) done, COALESCE(SUM(status IN ('pending','confirmed') AND date>=?),0) upcoming FROM bookings WHERE client_id=?`, nowT().date, user.id);
+    const fv = await one(env, 'SELECT COUNT(*) c FROM favorites WHERE tg_id=?', user.id);
+    const first = await one(env, 'SELECT created_at FROM users WHERE tg_id=?', user.id);
+    return json({ id: user.id, name, username: user.username || null, photo: user.photo_url || null, phone: p?.phone || '', notify: p ? !!p.notify : true,
+      total: st.total, done: st.done, upcoming: st.upcoming, favs: fv.c, since: first?.created_at?.slice(0, 10) || null });
+  }
+  if (m === 'POST' && path === '/api/profile/delete') {
+    if (!body.confirm) return fail('Tasdiqlang');
+    for (const k of await q(env, "SELECT * FROM bookings WHERE client_id=? AND status IN ('pending','confirmed')", user.id)) {
+      await run(env, "UPDATE bookings SET status='cancelled' WHERE id=?", k.id);
+      const bb = await barber(env, { id: k.barber_id }); if (bb) await say(env, bb.tg_id, `❌ Mijoz bronni bekor qildi (#${k.id}) — hisobini o'chirdi\\n${fmt(k)}`);
+    }
+    const mine = await barber(env, { tg_id: user.id });
+    if (mine) {
+      for (const k of await q(env, "SELECT * FROM bookings WHERE barber_id=? AND status IN ('pending','confirmed')", mine.id)) {
+        await run(env, "UPDATE bookings SET status='cancelled' WHERE id=?", k.id);
+        const pf = await one(env, 'SELECT notify FROM profiles WHERE tg_id=?', k.client_id);
+    if (k.client_id > 0 && (!pf || pf.notify)) await say(env, k.client_id, `❌ Afsuski, ${esc(mine.name)} hisobini o'chirdi, bron bekor qilindi (${fmt(k)}).`);
+      }
+      for (const t of ['services', 'gallery', 'photos', 'days_off', 'promos']) await run(env, `DELETE FROM ${t} WHERE barber_id=?`, mine.id);
+      await run(env, 'DELETE FROM favorites WHERE barber_id=?', mine.id); await run(env, 'DELETE FROM barbers WHERE id=?', mine.id);
+    }
+    await run(env, "UPDATE bookings SET client_name='O''chirilgan', client_phone='-' WHERE client_id=?", user.id);
+    await run(env, "UPDATE reviews SET client_name='O''chirilgan' WHERE client_id=?", user.id);
+    for (const t of ['favorites', 'profiles', 'nudges', 'ai_chat', 'ai_ctx', 'admins']) await run(env, `DELETE FROM ${t} WHERE tg_id=?`, user.id);
+    await run(env, 'DELETE FROM users WHERE tg_id=?', user.id);
+    return json({ ok: true });
+  }
+  if (path === '/api/favorites') {
+    if (m === 'GET') return json((await q(env, 'SELECT barber_id FROM favorites WHERE tg_id=?', user.id)).map(r => r.barber_id));
+    const id = +body.barber;
+    const ex = await one(env, 'SELECT 1 x FROM favorites WHERE tg_id=? AND barber_id=?', user.id, id);
+    if (ex) await run(env, 'DELETE FROM favorites WHERE tg_id=? AND barber_id=?', user.id, id);
+    else await run(env, 'INSERT INTO favorites(tg_id,barber_id) VALUES(?,?)', user.id, id);
+    return json({ fav: !ex });
+  }
+  if (m === 'POST' && path === '/api/barber/gallery') {
+    const b = await barber(env, { tg_id: user.id }); if (!b) return fail("Avval ro'yxatdan o'ting");
+    if (body.delete) { await run(env, 'DELETE FROM gallery WHERE id=? AND barber_id=?', +body.delete, b.id); return json({ ok: true }); }
+    const mm = /^data:image\/jpeg;base64,(.+)$/.exec(body.image || ''); if (!mm || mm[1].length > 900_000) return fail("Rasm noto'g'ri yoki katta");
+    if ((await one(env, 'SELECT COUNT(*) c FROM gallery WHERE barber_id=?', b.id)).c >= 8) return fail("Ko'pi bilan 8 ta rasm");
+    const id = (await run(env, 'INSERT INTO gallery(barber_id,data) VALUES(?,?)', b.id, mm[1])).meta.last_row_id;
+    return json({ url: `/gal/${id}`, id });
+  }
+  if (path === '/api/barber/daysoff') {
+    const b = await barber(env, { tg_id: user.id }); if (!b) return fail('Barber emas', 403);
+    if (m === 'GET') return json((await q(env, 'SELECT date FROM days_off WHERE barber_id=? AND date>=? ORDER BY date', b.id, nowT().date)).map(r => r.date));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(body.date || '')) return fail("Sana noto'g'ri");
+    if (body.off) {
+      const clash = await one(env, "SELECT COUNT(*) c FROM bookings WHERE barber_id=? AND date=? AND status IN ('pending','confirmed')", b.id, body.date);
+      if (clash.c) return fail(`Bu kunda ${clash.c} ta faol bron bor. Avval ularni bekor qiling`, 409);
+      await run(env, 'INSERT OR IGNORE INTO days_off(barber_id,date) VALUES(?,?)', b.id, body.date);
+    } else await run(env, 'DELETE FROM days_off WHERE barber_id=? AND date=?', b.id, body.date);
+    return json({ ok: true });
+  }
+  if (m === 'POST' && path === '/api/barber/manual') {
+    const b = await barber(env, { tg_id: user.id }); if (!b) return fail('Barber emas', 403);
+    const chosen = b.services.filter(s => (body.services || []).includes(s.id)); if (!chosen.length) return fail('Xizmatni tanlang');
+    const minutes = chosen.reduce((a, s) => a + s.minutes, 0);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(body.date || '') || !/^\d{2}:\d{2}$/.test(body.time || '')) return fail("Sana yoki vaqt noto'g'ri");
+    if (!(await freeSlots(env, b, body.date, minutes)).includes(body.time)) return fail('Bu vaqt band yoki ish vaqtidan tashqarida', 409);
+    const start = toMin(body.time);
+    const r = await run(env, `INSERT INTO bookings(barber_id,client_id,client_name,client_phone,services,total,minutes,date,start,note,status)
+      SELECT ?,0,?,?,?,?,?,?,?,?,'confirmed' WHERE NOT EXISTS (SELECT 1 FROM bookings WHERE barber_id=? AND date=? AND status IN ('pending','confirmed') AND start < ? AND start+minutes > ?)`,
+      b.id, clean(body.name, 60) || 'Mijoz', clean(body.phone, 20) || '-', chosen.map(s => s.name).join(', '), chosen.reduce((a, s) => a + s.price, 0), minutes, body.date, start, 'Qo\'lda qo\'shilgan', b.id, body.date, start + minutes, start);
+    if (!r.meta.changes) return fail('Bu vaqt band bo\'lib qoldi', 409);
+    return json({ id: r.meta.last_row_id });
+  }
+  if (m === 'GET' && path === '/api/barber/stats') {
+    const b = await barber(env, { tg_id: user.id }); if (!b) return fail('Barber emas', 403);
+    const from = new Date(Date.now() + 5 * 3600e3 - 90 * 86400e3).toISOString().slice(0, 10);
+    const rows = await q(env, "SELECT client_id,services,start,total FROM bookings WHERE barber_id=? AND status='done' AND date>=?", b.id, from);
+    const svc = {}, hrs = {}, cl = {}; let sum = 0;
+    for (const r of rows) {
+      sum += r.total; hrs[Math.floor(r.start / 60)] = (hrs[Math.floor(r.start / 60)] || 0) + 1;
+      r.services.split(', ').forEach(x => svc[x] = (svc[x] || 0) + 1); if (r.client_id > 0) cl[r.client_id] = (cl[r.client_id] || 0) + 1;
+    }
+    const top = o => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    const clients = Object.values(cl);
+    const noshow = (await one(env, "SELECT COUNT(*) c FROM bookings WHERE barber_id=? AND status='noshow' AND date>=?", b.id, from)).c;
+    return json({ total: rows.length, sum, avg: rows.length ? Math.round(sum / rows.length) : 0, services: top(svc), hours: top(hrs).map(([h, n]) => [`${p2(h)}:00`, n]),
+      repeat_pct: clients.length ? Math.round(100 * clients.filter(n => n > 1).length / clients.length) : 0, noshow });
+  }
   if (path === '/api/barber/promo') {
     const b = await barber(env, { tg_id: user.id });
     const pending = b ? await one(env, "SELECT id FROM promos WHERE barber_id=? AND status='pending'", b.id) : null;
@@ -340,6 +489,7 @@ const wa = (origin, path = '') => ({ url: `${origin}/${path}` });
 const mainKb = o => ({ resize_keyboard: true, keyboard: [
   [{ text: '💈 Barber topish', web_app: wa(o) }],
   [{ text: '📍 Yaqin barberlar', request_location: true }, { text: '📅 Bronlarim' }],
+  [{ text: '✨ AI Stilist' }, { text: '👤 Profilim', web_app: wa(o, '?tab=profile') }],
   [{ text: "✂️ Barber sifatida qo'shilish", web_app: wa(o, '?tab=profile') }]] });
 
 async function myBookings(env, chat, o) {
@@ -352,6 +502,14 @@ async function myBookings(env, chat, o) {
 async function onMessage(env, m, o) {
   const chat = m.chat.id, text = m.text || '';
   if (m.from) await run(env, 'INSERT OR IGNORE INTO users(tg_id,name,username) VALUES(?,?,?)', m.from.id, m.from.first_name || '', m.from.username || null);
+  const sp = text.match(/^\/start b(\d+)/);
+  if (sp) {
+    const b = await barber(env, { id: +sp[1] });
+    if (b && b.active) return say(env, chat, `💈 <b>${esc(b.name)}</b>${b.shop ? ' — ' + esc(b.shop) : ''}\n⭐ ${b.rating || '—'} · ${esc(b.address || '')}\n\nBron qilish uchun tugmani bosing 👇`, ikb([[{ text: '📅 Bron qilish', web_app: wa(o, `?barber=${b.id}`) }]]));
+  }
+  if (m.photo) return aiPhoto(env, m, o);
+  if (text === '✨ AI Stilist' || text.startsWith('/ai') || text === '/start ai') return say(env, chat, AI_INTRO);
+  if (text === '🧹 Yangi suhbat') { await run(env, 'DELETE FROM ai_chat WHERE tg_id=?', chat); await run(env, 'DELETE FROM ai_ctx WHERE tg_id=?', chat); return say(env, chat, '🧹 Suhbat tozalandi.'); }
   if (text.startsWith('/start')) return say(env, chat, "💈 <b>Barber Book</b>ga xush kelibsiz!\n\n• Eng yaqin barberlarni toping\n• Xizmat va vaqtni tanlab, bir daqiqada bron qiling\n• Bron haqida eslatma oling\n\n<i>Barbermisiz? «Barber sifatida qo'shilish» tugmasi orqali ro'yxatdan o'ting va mijozlar oling.</i>", mainKb(o));
   if (m.location) {
     const rows = await barbers(env, m.location.latitude, m.location.longitude);
@@ -365,9 +523,11 @@ async function onMessage(env, m, o) {
     const code = text.split(' ')[1];
     if (code && env.ADMIN_CODE && code === env.ADMIN_CODE) { await run(env, 'INSERT OR IGNORE INTO admins(tg_id) VALUES(?)', m.from.id); return say(env, chat, '✅ Siz admin bo\'ldingiz. Reklama so\'rovlari sizga keladi.'); }
     if (!await one(env, 'SELECT 1 x FROM admins WHERE tg_id=?', m.from.id)) return;
+    if (text.includes('demo_off')) { await run(env, 'DELETE FROM services WHERE barber_id IN (SELECT id FROM barbers WHERE tg_id<0)'); await run(env, 'DELETE FROM barbers WHERE tg_id<0'); return say(env, chat, "🧹 Demo barberlar o'chirildi."); }
     const s = await one(env, "SELECT (SELECT COUNT(*) FROM users) u,(SELECT COUNT(*) FROM barbers) b,(SELECT COUNT(*) FROM bookings) k,(SELECT COUNT(*) FROM bookings WHERE status='done') d");
     return say(env, chat, `📊 Foydalanuvchilar: ${s.u}\n💈 Barberlar: ${s.b}\n📅 Bronlar: ${s.k}\n✔️ Bajarilgan: ${s.d}`);
   }
+  if (text && !text.startsWith('/') && !MENU.has(text)) return aiText(env, m);
 }
 
 async function onCallback(env, c) {
@@ -405,12 +565,25 @@ async function onCallback(env, c) {
   }
 }
 
+async function nudges(env, o) {
+  const t = nowT(); if (t.min !== 600) return; // har kuni 10:00 (Toshkent)
+  const d = n => new Date(Date.now() + 5 * 3600e3 - n * 86400e3).toISOString().slice(0, 10);
+  const rows = await q(env, `SELECT k.client_id, k.barber_id, MAX(k.date) last, b.name bn FROM bookings k JOIN barbers b ON b.id=k.barber_id
+    WHERE k.status='done' AND k.client_id>0 GROUP BY k.client_id HAVING last<=? AND last>=?`, d(21), d(35));
+  for (const r of rows) {
+    const n = await one(env, 'SELECT last FROM nudges WHERE tg_id=?', r.client_id); if (n && n.last > d(30)) continue;
+    const pf = await one(env, 'SELECT notify FROM profiles WHERE tg_id=?', r.client_id); if (pf && !pf.notify) continue;
+    await run(env, 'INSERT OR REPLACE INTO nudges(tg_id,last) VALUES(?,?)', r.client_id, t.date);
+    await say(env, r.client_id, `💈 Oxirgi marta ${r.last} da <b>${esc(r.bn)}</b> huzurida bo'ldingiz. Yangilanish vaqti keldimi? 😉`, ikb([[{ text: '📅 Qayta yozilish', web_app: wa(o, `?barber=${r.barber_id}`) }]]));
+  }
+}
+
 async function reminders(env) {
   const t = nowT();
   const rows = await q(env, "SELECT k.*, b.name bn, b.address ba, b.phone bp, b.lat, b.lng FROM bookings k JOIN barbers b ON b.id=k.barber_id WHERE k.status='confirmed' AND k.reminded=0 AND k.date=? AND k.start>? AND k.start<=?", t.date, t.min, t.min + 60);
   for (const k of rows) {
     await run(env, 'UPDATE bookings SET reminded=1 WHERE id=?', k.id);
-    await say(env, k.client_id, `⏰ <b>Eslatma:</b> ${hm(k.start)} da ${esc(k.bn)} huzurida bron!\n📍 ${esc(k.ba || '')}\n📞 ${esc(k.bp)}\n🗺 https://maps.google.com/?q=${k.lat},${k.lng}`);
+    if (k.client_id > 0) await say(env, k.client_id, `⏰ <b>Eslatma:</b> ${hm(k.start)} da ${esc(k.bn)} huzurida bron!\n📍 ${esc(k.ba || '')}\n📞 ${esc(k.bp)}\n🗺 https://maps.google.com/?q=${k.lat},${k.lng}`);
   }
 }
 
@@ -420,6 +593,11 @@ export default {
     const url = new URL(req.url);
     try {
       if (url.pathname.startsWith('/api/')) return await api(req, env, url);
+      if (url.pathname.startsWith('/gal/')) {
+        const r = await one(env, 'SELECT data FROM gallery WHERE id=?', +url.pathname.slice(5));
+        if (!r) return new Response('yo\'q', { status: 404 });
+        return new Response(Uint8Array.from(atob(r.data), c => c.charCodeAt(0)), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=31536000, immutable' } });
+      }
       if (url.pathname.startsWith('/img/')) {
         const r = await one(env, 'SELECT data FROM photos WHERE barber_id=?', +url.pathname.slice(5));
         if (!r) return new Response('yo\'q', { status: 404 });
@@ -435,5 +613,5 @@ export default {
     } catch (e) { console.log('error', e); return fail('Server xatosi', 500); }
     return env.ASSETS.fetch(req);
   },
-  async scheduled(_e, env, ctx) { ctx.waitUntil(reminders(env)); },
+  async scheduled(_e, env, ctx) { ctx.waitUntil(reminders(env)); ctx.waitUntil(nudges(env, env.PUBLIC_URL || 'https://barber-book.uchrashuvlar-mini-app.workers.dev')); },
 };

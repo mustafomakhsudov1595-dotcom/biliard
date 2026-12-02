@@ -3,7 +3,10 @@
   "main": "src/index.js",
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
-  "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/img/*", "/tg/*"] },
+  "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/img/*", "/gal/*", "/tg/*"] },
+  "observability": { "enabled": true },
+  "durable_objects": { "bindings": [{ "name": "JOB", "class_name": "StyleJob" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["StyleJob"] }],
   "triggers": { "crons": ["* * * * *"] },
   "d1_databases": [{ "binding": "DB", "database_name": "barber-book", "database_id": "47591c4d-0592-498e-85be-36d81d689a49" }]
 }
