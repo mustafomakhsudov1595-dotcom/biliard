@@ -1,0 +1,7 @@
+INSERT INTO barbers(tg_id,name,shop,phone,bio,photo,address,lat,lng,work_start,work_end) VALUES
+(-1,'Jasur Karimov','Gentlemen Barbershop','+998901234567','8 yillik tajriba. Klassik va zamonaviy soch turmaklari, soqol dizayni.','https://images.unsplash.com/photo-1585747860715-2ba37e788b70?auto=format&fit=crop&w=800&q=75','Amir Temur ko''chasi 15',41.3111,69.2797,'09:00','21:00'),
+(-2,'Akmal Yo''ldoshev','Barber Kings','+998901234567','Fade va skin fade ustasi. Yoshlar uchun trendli uslublar.','https://images.unsplash.com/photo-1503951914875-452162b0f3f1?auto=format&fit=crop&w=800&q=75','Mustaqillik maydoni, 3',41.3265,69.2284,'09:00','21:00'),
+(-3,'Sardor Rahimov','Old School Cut','+998901234567','Klassik ustara bilan soqol olish va issiq sochiq xizmati.','https://images.unsplash.com/photo-1599351431202-1e0f0137899a?auto=format&fit=crop&w=800&q=75','Chilonzor, 9-kvartal',41.2856,69.2043,'09:00','21:00'),
+(-4,'Bekzod Aliyev','Sharp & Clean','+998901234567','Bolalar va kattalar uchun. Qulay muhit, tezkor xizmat.','https://images.unsplash.com/photo-1621605815971-fbc98d665033?auto=format&fit=crop&w=800&q=75','Yunusobod, 4-kvartal',41.3640,69.2890,'09:00','21:00');
+INSERT INTO services(barber_id,name,price,minutes)
+SELECT b.id,s.n,s.p+(b.id-1)*5000,s.m FROM barbers b, (SELECT 'Soch olish' n,70000 p,30 m UNION SELECT 'Soqol dizayni',40000,20 UNION SELECT 'Soch + soqol',100000,50 UNION SELECT 'Bolalar sochi',50000,30) s WHERE b.tg_id<0;
