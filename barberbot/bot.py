@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime
 from html import escape as e
 
 from aiogram import Bot, Dispatcher, F, Router
@@ -91,6 +92,32 @@ async def barber_action(c: CallbackQuery):
     await notify.status_changed(c.bot, b, k)
     await c.message.edit_text(c.message.html_text + f"\n\n<b>{notify.ST[status]}</b>", parse_mode="HTML")
     await c.answer("Bajarildi")
+
+
+@router.callback_query(F.data.startswith("pr:"))
+async def promo_action(c: CallbackQuery):
+    if c.from_user.id not in config.ADMIN_IDS:
+        return await c.answer("Ruxsat yo'q", show_alert=True)
+    _, act, pid = c.data.split(":")
+    p = await db.one("SELECT * FROM promos WHERE id=?", (int(pid),))
+    if not p or p["status"] != "pending":
+        return await c.answer("Allaqachon ko'rib chiqilgan", show_alert=True)
+    b = await db.barber(bid=p["barber_id"])
+    if act == "ok":
+        from datetime import timedelta
+        base = max(now().strftime("%Y-%m-%d %H:%M"), b.get("promo_until") or "")
+        start = now() if base == now().strftime("%Y-%m-%d %H:%M") else datetime.strptime(base, "%Y-%m-%d %H:%M").replace(tzinfo=now().tzinfo)
+        until = (start + timedelta(days=p["days"])).strftime("%Y-%m-%d %H:%M")
+        await db.x("UPDATE barbers SET promo_until=? WHERE id=?", (until, b["id"]))
+        await db.x("UPDATE promos SET status='paid' WHERE id=?", (p["id"],))
+        await notify.safe(c.bot, b["tg_id"], f"🚀 <b>TOP yoqildi!</b> Profilingiz {until} gacha eng yuqorida ko'rsatiladi.")
+        label = "✅ Yoqildi"
+    else:
+        await db.x("UPDATE promos SET status='rejected' WHERE id=?", (p["id"],))
+        await notify.safe(c.bot, b["tg_id"], "❌ Reklama so'rovi rad etildi. Savol bo'lsa admin bilan bog'laning.")
+        label = "❌ Rad etildi"
+    await c.message.edit_text(c.message.html_text + f"\n\n<b>{label}</b>", parse_mode="HTML")
+    await c.answer()
 
 
 @router.message(Command("admin"))

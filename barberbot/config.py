@@ -25,3 +25,7 @@ UPLOAD_DIR = DB_PATH.parent / "uploads"
 ADMIN_IDS = {int(x) for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip().isdigit()}
 SEED_DEMO = os.getenv("SEED_DEMO", "0") == "1"
 DEV_MODE = os.getenv("DEV_MODE", "0") == "1"
+
+# Reklama (TOP) tariflari: kun -> narx (so'm). To'lov rekvizitlari barberga ko'rsatiladi.
+PROMO_PLANS = {7: int(os.getenv("PROMO_7_PRICE", "49000")), 30: int(os.getenv("PROMO_30_PRICE", "149000"))}
+PROMO_PAY_INFO = os.getenv("PROMO_PAY_INFO", "To'lov rekvizitlari admin tomonidan yuboriladi")

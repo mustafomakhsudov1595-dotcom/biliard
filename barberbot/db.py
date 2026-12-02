@@ -33,6 +33,9 @@ CREATE TABLE IF NOT EXISTS bookings(
   created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS ix_bk_barber_date ON bookings(barber_id, date);
 CREATE INDEX IF NOT EXISTS ix_bk_client ON bookings(client_id);
+CREATE TABLE IF NOT EXISTS promos(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, barber_id INTEGER NOT NULL, days INTEGER NOT NULL,
+  price INTEGER NOT NULL, status TEXT DEFAULT 'pending', created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS reviews(
   id INTEGER PRIMARY KEY AUTOINCREMENT, booking_id INTEGER UNIQUE NOT NULL,
   barber_id INTEGER NOT NULL, client_id INTEGER NOT NULL, client_name TEXT,
@@ -77,6 +80,9 @@ class DB:
         await self.c.execute("PRAGMA foreign_keys=ON")
         await self.c.execute("PRAGMA journal_mode=WAL")
         await self.c.executescript(SCHEMA)
+        cols = [r[1] for r in await (await self.c.execute("PRAGMA table_info(barbers)")).fetchall()]
+        if "promo_until" not in cols:
+            await self.c.execute("ALTER TABLE barbers ADD COLUMN promo_until TEXT")
         await self.c.commit()
 
     async def q(self, sql, args=()):
@@ -118,6 +124,8 @@ class DB:
                     continue
             b["distance"] = distance_km(lat, lng, b["lat"], b["lng"]) if lat is not None else None
             b["open_now"] = is_open(b, t)
+            b["promoted"] = is_promoted(b)
+            b["score"] = bayes(b["rating"], b["reviews"])
             b["rating"] = round(b["rating"], 1)
             b.pop("tg_id", None)
             out.append(b)
@@ -136,6 +144,7 @@ class DB:
         b["rating"] = round(st["a"] or 0, 1)
         b["reviews_count"] = st["c"]
         b["open_now"] = is_open(b, now())
+        b["promoted"] = is_promoted(b)
         return b
 
     async def save_barber(self, tg_id, d, services):
@@ -208,6 +217,15 @@ def is_open(b, t):
         return False
     m = t.hour * 60 + t.minute
     return to_min(b["work_start"]) <= m < to_min(b["work_end"])
+
+
+def is_promoted(b):
+    return bool(b.get("promo_until")) and b["promo_until"] > now().strftime("%Y-%m-%d %H:%M")
+
+
+def bayes(avg, n, m=5, c=4.0):
+    """Ishonchli reyting: kam sharhli 5.0 ko'p sharhli 4.8 dan yuqori chiqib ketmasin."""
+    return round((n / (n + m)) * avg + (m / (n + m)) * c, 3)
 
 
 def upcoming_window(minutes_ahead=60):

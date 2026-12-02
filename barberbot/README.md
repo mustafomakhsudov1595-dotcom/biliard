@@ -17,3 +17,8 @@ Mijozlar yaqin barberlarni topib, onlayn bron qiladi. Barberlar o'zlari ro'yxatd
 
 Mini App'ni Telegram'siz sinash (faqat lokal): `DEV_MODE=1`, `http://localhost:8080/?dev=1`.
 Barber suratlari: demo uchun Unsplash havolalari, haqiqiy barberlar o'zlari yuklaydi.
+
+## Xarita, reyting, reklama
+- **Xarita** (Leaflet + OpenStreetMap/CARTO, kalit kerak emas): barber pinlari, sizning joylashuvingiz, pin bosilsa karta + "Yo'nalish" + "Bron qilish". Barber sahifasida mini-xarita bor.
+- **Reyting**: 1–5 yulduz + sharh (faqat bajarilgan bronga). Tartib Bayes o'rtachasi bilan: ko'p sharhdan yuqori baho olgan barber yuqorida (1 ta 5★ barberni ko'p sharhli 4.8★ dan oshib ketmaydi).
+- **Reklama (TOP)**: barber panelida "Reklama berish" → tarif (7/30 kun) → admin'ga so'rov. To'lovni qabul qilgach admin Telegram'dagi "✅ To'lov keldi" tugmasini bosadi, barber ro'yxat, xarita va reytingning tepasida oltin TOP belgisi bilan chiqadi. Narx va rekvizit: `.env` (`PROMO_*`, `ADMIN_IDS` majburiy). Click/Payme avto-to'lov hozircha yo'q — qo'lda tasdiqlanadi.

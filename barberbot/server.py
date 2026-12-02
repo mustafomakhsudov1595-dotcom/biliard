@@ -69,6 +69,13 @@ async def barbers(request):
     return web.json_response(rows)
 
 
+async def top(request):
+    rows = await db.barbers()
+    ads = [b for b in rows if b["promoted"]]
+    ranked = sorted([b for b in rows if b["reviews"] > 0], key=lambda b: (-b["score"], -b["reviews"]))
+    return web.json_response({"ads": ads, "ranked": ranked[:50]})
+
+
 async def barber_detail(request):
     b = await db.barber(bid=int(request.match_info["id"]))
     if not b or not b["active"]:
@@ -200,6 +207,28 @@ async def barber_save(request):
     return web.json_response({"id": bid})
 
 
+async def promo_request(request):
+    u, d = request["user"], await request.json()
+    b = await db.barber(tg_id=u["id"])
+    days = int(d.get("days", 0))
+    if not b or days not in config.PROMO_PLANS:
+        return err("Tarif noto'g'ri")
+    if not config.ADMIN_IDS:
+        return err("Reklama hozircha mavjud emas")
+    if await db.one("SELECT id FROM promos WHERE barber_id=? AND status='pending'", (b["id"],)):
+        return err("Oldingi so'rovingiz ko'rib chiqilmoqda")
+    pid = await db.x("INSERT INTO promos(barber_id,days,price) VALUES(?,?,?)", (b["id"], days, config.PROMO_PLANS[days]))
+    await notify.promo_requested(request.app["bot"], b, pid, days, config.PROMO_PLANS[days])
+    return web.json_response({"id": pid, "price": config.PROMO_PLANS[days], "pay": config.PROMO_PAY_INFO})
+
+
+async def promo_info(request):
+    b = await db.barber(tg_id=request["user"]["id"])
+    return web.json_response({"plans": config.PROMO_PLANS, "pay": config.PROMO_PAY_INFO,
+                              "until": b and b.get("promo_until"), "active": bool(b and b["promoted"]),
+                              "pending": bool(b and await db.one("SELECT id FROM promos WHERE barber_id=? AND status='pending'", (b["id"],)))})
+
+
 async def barber_photo(request):
     u, d = request["user"], await request.json()
     b = await db.barber(tg_id=u["id"])
@@ -252,7 +281,10 @@ def make_app(bot):
     app["bot"] = bot
     r = app.router
     r.add_get("/api/barbers", barbers)
+    r.add_get("/api/top", top)
     r.add_get("/api/barbers/{id}", barber_detail)
+    r.add_post("/api/barber/promo", promo_request)
+    r.add_get("/api/barber/promo", promo_info)
     r.add_get("/api/slots", slots)
     r.add_post("/api/book", book)
     r.add_get("/api/my/bookings", my_bookings)

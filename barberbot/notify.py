@@ -52,3 +52,14 @@ async def cancelled_by_client(bot, k):
     b = await db.barber(bid=k["barber_id"])
     if b:
         await safe(bot, b["tg_id"], f"❌ Mijoz bronni bekor qildi (#{k['id']})\n👤 {e(k['client_name'])} · {fmt_dt(k)}")
+
+
+async def promo_requested(bot, b, pid, days, price):
+    import config
+    kb = Kb(inline_keyboard=[[Btn(text="✅ To'lov keldi — yoqish", callback_data=f"pr:ok:{pid}"),
+                              Btn(text="❌ Rad", callback_data=f"pr:no:{pid}")]])
+    for a in config.ADMIN_IDS:
+        await safe(bot, a, f"📣 <b>Reklama so'rovi #{pid}</b>\n💈 {e(b['name'])} ({e(b['shop'] or '')})\n📞 {e(b['phone'])}\n"
+                           f"⏱ {days} kun · 💰 {price:,} so'm\n\nTo'lov kelganini tekshirib, tasdiqlang.", kb)
+    await safe(bot, b["tg_id"], f"📣 Reklama so'rovi yuborildi: <b>{days} kun — {price:,} so'm</b>\n\n💳 {e(config.PROMO_PAY_INFO)}\n\n"
+                                f"To'lovdan so'ng admin TOP'ni yoqadi, sizga xabar keladi.")

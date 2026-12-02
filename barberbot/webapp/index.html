@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Barber Book</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <style>
 :root{--bg:#f2f2f7;--card:#fff;--text:#000;--sub:#8e8e93;--sep:rgba(60,60,67,.18);--blue:#007aff;--green:#34c759;--red:#ff3b30;--orange:#ff9500;--fill:rgba(118,118,128,.12);--glass:rgba(249,249,249,.82);--shadow:0 1px 3px rgba(0,0,0,.06),0 8px 24px rgba(0,0,0,.06)}
 @media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--text:#fff;--sub:#98989f;--sep:rgba(84,84,88,.5);--fill:rgba(118,118,128,.24);--glass:rgba(29,29,31,.82);--shadow:none}}
@@ -73,6 +75,80 @@ h2{font-size:13px;text-transform:uppercase;color:var(--sub);font-weight:400;marg
 .svcrow{display:grid;grid-template-columns:1fr 90px 70px 28px;gap:6px;align-items:center;padding:8px 16px}
 .svcrow input{background:var(--fill);border:0;border-radius:8px;padding:8px;width:100%;font-size:15px}
 .stat{display:flex;gap:10px;margin:0 16px 12px}.stat div{flex:1;background:var(--card);border-radius:14px;padding:12px;box-shadow:var(--shadow)}.stat b{font-size:22px;display:block}
+
+/* ===== animatsiyalar va yangi komponentlar ===== */
+.rise{opacity:0;animation:rise .55s cubic-bezier(.2,.8,.2,1) forwards}
+@keyframes rise{from{opacity:0;transform:translateY(24px) scale(.97)}to{opacity:1;transform:none}}
+.btn,.chip,.time,.date,.tabbar button{transition:transform .15s cubic-bezier(.3,1.4,.5,1),opacity .15s,background .25s,box-shadow .25s}
+.btn:active,.chip:active,.time:active,.date:active{transform:scale(.94)}
+.time.on,.date.on{animation:pop .35s cubic-bezier(.3,1.6,.5,1)}
+@keyframes pop{0%{transform:scale(.88)}60%{transform:scale(1.08)}100%{transform:scale(1)}}
+.tabbar button.on span{animation:bounce .5s cubic-bezier(.3,1.6,.5,1)}
+@keyframes bounce{0%{transform:translateY(4px) scale(.8)}60%{transform:translateY(-4px) scale(1.15)}100%{transform:none}}
+.btn{background:linear-gradient(180deg,#2b8cff,#007aff);box-shadow:0 6px 18px rgba(0,122,255,.35)}
+.btn.sec,.btn.red,.btn:disabled{box-shadow:none}.btn.sec{background:var(--fill)}.btn.red{background:rgba(255,59,48,.12)}
+.btn:disabled{background:var(--fill);color:var(--sub);opacity:1}
+.card{transition:transform .2s cubic-bezier(.3,1.3,.5,1),box-shadow .2s}
+.card .photo{transition:transform .6s cubic-bezier(.2,.8,.2,1)}.card:hover .photo{transform:scale(1.04)}
+.card .photo{overflow:hidden}
+.photo:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 50%,rgba(0,0,0,.35))}
+.photo .badge,.photo .tb{z-index:2}
+.tb{position:absolute;top:12px;right:12px;background:linear-gradient(135deg,#ffd60a,#ff9f0a);color:#4a2c00;border-radius:12px;padding:4px 10px;font-size:12px;font-weight:800;letter-spacing:.4px;overflow:hidden;box-shadow:0 4px 12px rgba(255,159,10,.5)}
+.tb:before{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 30%,#fff9 50%,transparent 70%);animation:shine 2.4s infinite}
+@keyframes shine{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.goldcard{box-shadow:0 0 0 2px #ffcc00,0 10px 30px rgba(255,159,10,.28)}
+.stars{display:inline-block;letter-spacing:1px;background:linear-gradient(90deg,#ffb100 var(--p),var(--fill) var(--p));-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
+.rail{display:flex;gap:12px;overflow-x:auto;padding:2px 16px 14px;scroll-snap-type:x mandatory;scrollbar-width:none}
+.mini{flex:none;width:236px;scroll-snap-align:start;border-radius:18px;overflow:hidden;background:var(--card);box-shadow:0 0 0 2px #ffcc00,0 10px 26px rgba(255,159,10,.25)}
+.mini .photo{height:120px;font-size:38px}.mini .body{padding:10px 12px}
+h2.hl{display:flex;align-items:center;gap:6px;margin-top:6px}
+/* xarita */
+#map{position:fixed;left:0;right:0;top:0;bottom:calc(58px + env(safe-area-inset-bottom));z-index:1;background:var(--bg)}
+.leaflet-container{font:inherit}.leaflet-control-attribution{font-size:9px!important;opacity:.7}
+.pin{width:46px;height:56px;position:relative;transform-origin:50% 100%;transition:transform .3s cubic-bezier(.3,1.6,.5,1)}
+.pin-in{position:absolute;left:2px;top:0;width:42px;height:42px;border-radius:50%;border:3px solid #fff;background:#2c2c2e center/cover;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 14px rgba(0,0,0,.35);animation:drop .6s cubic-bezier(.3,1.5,.5,1) backwards}
+.pin:after{content:"";position:absolute;left:15px;top:36px;border:8px solid transparent;border-top:12px solid #fff;filter:drop-shadow(0 4px 3px rgba(0,0,0,.25))}
+.pin.gold .pin-in{border-color:#ffcc00;box-shadow:0 0 0 3px #ffcc0055,0 6px 14px rgba(0,0,0,.35)}.pin.gold:after{border-top-color:#ffcc00}
+.pin.closed .pin-in{filter:grayscale(.8)}.pin.sel{transform:scale(1.28);z-index:999!important}
+@keyframes drop{from{transform:translateY(-40px);opacity:0}to{transform:none;opacity:1}}
+.me{width:18px;height:18px;border-radius:50%;background:#007aff;border:3px solid #fff;box-shadow:0 0 0 0 #007aff88;animation:pulse 2s infinite}
+@keyframes pulse{to{box-shadow:0 0 0 22px #007aff00}}
+.fab{position:fixed;right:14px;z-index:5;width:46px;height:46px;border-radius:50%;border:0;background:var(--glass);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);font-size:21px;box-shadow:0 4px 16px rgba(0,0,0,.2)}
+.mcard{position:fixed;left:12px;right:12px;bottom:calc(70px + env(safe-area-inset-bottom));z-index:6;background:var(--glass);backdrop-filter:saturate(180%) blur(24px);-webkit-backdrop-filter:saturate(180%) blur(24px);border-radius:22px;padding:12px;box-shadow:0 12px 40px rgba(0,0,0,.28);animation:sheetup .45s cubic-bezier(.2,.9,.3,1.1)}
+@keyframes sheetup{from{transform:translateY(120%);opacity:0}to{transform:none;opacity:1}}
+.mcard .ph2{width:72px;height:72px;border-radius:16px;background:#3a3a3c center/cover;flex:none;display:flex;align-items:center;justify-content:center;color:#fff8;font-size:28px;font-weight:700}
+#dmap{height:170px;border-radius:16px;margin:0 16px;overflow:hidden;box-shadow:var(--shadow);position:relative;z-index:0}
+/* reyting */
+.podium{display:flex;align-items:flex-end;justify-content:center;gap:10px;padding:10px 16px 6px}
+.pod{flex:1;text-align:center;cursor:pointer}
+.pod .av{width:64px;height:64px;border-radius:50%;margin:0 auto 6px;background:#3a3a3c center/cover;border:3px solid var(--c);display:flex;align-items:center;justify-content:center;color:#fff8;font-size:24px;font-weight:700;position:relative}
+.pod.p1 .av{width:82px;height:82px;box-shadow:0 0 28px #ffcc0077}
+.pod .av i{position:absolute;bottom:-8px;left:50%;transform:translateX(-50%);background:var(--c);color:#3a2a00;font-style:normal;font-size:12px;font-weight:800;border-radius:10px;padding:1px 8px}
+.pod .bar{margin-top:10px;border-radius:14px 14px 0 0;background:linear-gradient(180deg,var(--c),transparent);height:0;animation:grow .9s cubic-bezier(.2,.9,.3,1) .2s forwards}
+@keyframes grow{to{height:var(--h)}}
+.pod small{display:block;color:var(--sub);font-size:12px}.pod b{font-size:14px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rk{width:28px;text-align:center;font-weight:800;color:var(--sub);font-size:17px}
+.avs{width:46px;height:46px;border-radius:50%;background:#3a3a3c center/cover;flex:none;display:flex;align-items:center;justify-content:center;color:#fff8;font-weight:700}
+/* baho oynasi */
+.rate-emoji{font-size:54px;text-align:center;height:66px;transition:transform .3s}
+.bigstars{display:flex;justify-content:center;gap:6px;font-size:46px}
+.bigstars span{color:var(--fill);cursor:pointer;transition:transform .2s cubic-bezier(.3,1.8,.5,1),color .2s;-webkit-text-stroke:0}
+.bigstars span.on{color:#ffb100;animation:starpop .4s cubic-bezier(.3,1.8,.5,1) backwards;animation-delay:calc(var(--i)*55ms)}
+@keyframes starpop{0%{transform:scale(.3) rotate(-40deg)}100%{transform:none}}
+.ovl{position:fixed;inset:0;background:#0007;z-index:90;display:flex;align-items:flex-end;animation:fade .25s}
+@keyframes fade{from{opacity:0}}
+.ovl>div{background:var(--card);width:100%;border-radius:24px 24px 0 0;padding:10px 16px calc(20px + env(safe-area-inset-bottom));animation:sheetup .4s cubic-bezier(.2,.9,.3,1.05);max-height:88vh;overflow:auto}
+.grab{width:38px;height:5px;border-radius:3px;background:var(--sep);margin:0 auto 14px}
+.plan{border:2px solid var(--sep);border-radius:16px;padding:14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;transition:all .2s}
+.plan.on{border-color:var(--blue);background:rgba(0,122,255,.08)}
+.promo{margin:0 16px 14px;border-radius:20px;padding:18px;color:#3a2400;background:linear-gradient(135deg,#ffe066,#ff9f0a);box-shadow:0 12px 30px rgba(255,159,10,.4);position:relative;overflow:hidden}
+.promo:before{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 30%,#fff6 50%,transparent 70%);animation:shine 3s infinite}
+.promo .btn{background:#3a2400;color:#fff;box-shadow:none;margin-top:10px}
+.cf{position:fixed;top:-12px;width:9px;height:14px;z-index:120;pointer-events:none;animation:fall var(--d) ease-in forwards}
+@keyframes fall{to{transform:translate(var(--x),105vh) rotate(var(--r));opacity:.9}}
+.check-anim{width:96px;height:96px;margin:0 auto 16px;border-radius:50%;background:var(--green);display:flex;align-items:center;justify-content:center;color:#fff;font-size:52px;animation:pop .6s cubic-bezier(.3,1.8,.5,1),glow 1.6s .4s}
+@keyframes glow{50%{box-shadow:0 0 0 24px #34c75922}}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
 </head>
 <body>
@@ -96,19 +172,22 @@ async function api(path,body){
   if(!r.ok)throw new Error(j.error||'Xatolik');return j;
 }
 function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2600)}
+const stars=r=>`<span class="stars" style="--p:${Math.max(0,Math.min(5,r||0))/5*100}%">★★★★★</span>`;
+function confetti(){const c=['#ff3b30','#ff9500','#ffcc00','#34c759','#007aff','#af52de'];for(let i=0;i<60;i++){const e=document.createElement('i');e.className='cf';e.style.cssText=`left:${Math.random()*100}vw;background:${c[i%6]};--x:${(Math.random()-.5)*160}px;--r:${Math.random()*720}deg;--d:${1.6+Math.random()*1.4}s;animation-delay:${Math.random()*.4}s;border-radius:${Math.random()>.5?'50%':'2px'}`;document.body.appendChild(e);setTimeout(()=>e.remove(),3600)}}
+const dark=()=>matchMedia('(prefers-color-scheme: dark)').matches;
 function haptic(t='light'){try{tg.HapticFeedback.impactOccurred(t)}catch(e){}}
 function ph(b){return b.photo?`style="background-image:url('${esc(b.photo)}'),linear-gradient(135deg,#3a3a3c,#1c1c1e)"`:''}
 function initial(b){return b.photo?'':esc((b.name||'?')[0])}
 function dist(d){return d==null?'':d<1?Math.round(d*1000)+' m':d.toFixed(1)+' km'}
 const app=$('#app');
-function tabbar(){return `<div class="tabbar">${[['home','💈','Barberlar'],['bookings','📅','Bronlarim'],['profile','👤','Profil']].map(([k,i,l])=>`<button class="${S.tab===k?'on':''}" onclick="go('${k}')"><span>${i}</span>${l}</button>`).join('')}</div>`}
-function go(t){haptic();S.tab=t;S.stack=[];render()}
+function tabbar(){return `<div class="tabbar">${[['home','💈','Barberlar'],['map','🗺','Xarita'],['top','🏆','Reyting'],['bookings','📅','Bronlar'],['profile','👤','Profil']].map(([k,i,l])=>`<button class="${S.tab===k?'on':''}" onclick="go('${k}')"><span>${i}</span>${l}</button>`).join('')}</div>`}
+function go(t){if(t===S.tab&&!S.stack.length)return;haptic();S.tab=t;S.stack=[];render()}
 function push(fn){S.stack.push(fn);haptic();fn()}
 function back(){S.stack.pop();const f=S.stack[S.stack.length-1];f?f():render()}
 function setPage(html,nav){app.innerHTML=`<div class="page">${nav||''}${html}</div>${nav?'':tabbar()}`;window.scrollTo(0,0)}
 function navbar(t){return `<div class="nav"><button class="back" onclick="back()">‹ Orqaga</button>${esc(t)}</div>`}
 
-function render(){({home:Home,bookings:Bookings,profile:Profile})[S.tab]()}
+function render(){if(S.mapObj){S.mapObj.remove();S.mapObj=null}({home:Home,map:MapView,top:Top,bookings:Bookings,profile:Profile})[S.tab]()}
 
 /* ---------- HOME ---------- */
 function getLoc(){return new Promise(res=>{
@@ -133,9 +212,11 @@ async function loadList(){
     if(S.filter==='open')rows=rows.filter(b=>b.open_now);
     if(!rows.length){box.innerHTML=`<div class="center"><div class="big">💈</div><p>Hozircha barber topilmadi</p></div>`;return}
     if(!S.loc&&S.filter==='near')box.insertAdjacentHTML('beforebegin','');
-    box.innerHTML=(!S.loc?`<div class="muted" style="margin:0 20px 10px">📍 Joylashuv ruxsati berilmagan — masofa ko'rsatilmaydi. <a href="#" onclick="event.preventDefault();askLoc()" style="color:var(--blue)">Yoqish</a></div>`:'')+
-    rows.map(b=>`<div class="card" onclick="push(()=>Detail(${b.id}))"><div class="photo" ${ph(b)}>${initial(b)}<span class="badge ${b.open_now?'open':'closed'}">${b.open_now?'● Ochiq':'Yopiq'}</span></div>
-      <div class="body"><div class="row"><span class="name">${esc(b.name)}</span><span><span class="star">★</span> ${b.rating||'—'} <span class="muted">(${b.reviews})</span></span></div>
+    const ads=rows.filter(b=>b.promoted);
+    const rail=ads.length&&!S.q?`<h2 class="hl">🚀 Tavsiya etilgan</h2><div class="rail">${ads.map(b=>`<div class="mini rise" onclick="push(()=>Detail(${b.id}))"><div class="photo" ${ph(b)}>${initial(b)}<span class="tb">TOP</span></div><div class="body"><div class="row"><b>${esc(b.name)}</b><span>${stars(b.rating)} <small class="muted">${b.rating||''}</small></span></div><div class="muted" style="font-size:13px">${b.distance!=null?'📍 '+dist(b.distance)+' · ':''}${b.price_from?money(b.price_from)+' dan':''}</div></div></div>`).join('')}</div><h2 class="hl" style="margin-top:0">Barchasi</h2>`:'';
+    box.innerHTML=rail+(!S.loc?`<div class="muted" style="margin:0 20px 10px">📍 Joylashuv ruxsati berilmagan — masofa ko'rsatilmaydi. <a href="#" onclick="event.preventDefault();askLoc()" style="color:var(--blue)">Yoqish</a></div>`:'')+
+    rows.map((b,i)=>`<div class="card rise ${b.promoted?'goldcard':''}" style="animation-delay:${Math.min(i,8)*70}ms" onclick="push(()=>Detail(${b.id}))"><div class="photo" ${ph(b)}>${initial(b)}${b.promoted?'<span class="tb">🚀 TOP</span>':''}<span class="badge ${b.open_now?'open':'closed'}">${b.open_now?'● Ochiq':'Yopiq'}</span></div>
+      <div class="body"><div class="row"><span class="name">${esc(b.name)}</span><span>${stars(b.rating)} <b>${b.rating||'—'}</b> <span class="muted">(${b.reviews})</span></span></div>
       <div class="muted">${esc(b.shop||'')}${b.shop?' · ':''}${esc(b.address||'')}</div>
       <div class="row" style="margin-top:6px"><span class="muted">${b.distance!=null?'📍 '+dist(b.distance):''}</span><b>${b.price_from?money(b.price_from)+' dan':''}</b></div></div></div>`).join('');
   }catch(e){box.innerHTML=`<div class="center"><div class="big">⚠️</div><p>${esc(e.message)}</p></div>`}
@@ -153,18 +234,27 @@ async function Detail(id){
     const tot=b.services.filter(s=>sel.has(s.id)),sum=tot.reduce((a,s)=>a+s.price,0),min=tot.reduce((a,s)=>a+s.minutes,0);
     setPage(`<div class="hero" ${ph(b)}>${initial(b)}</div>
     <div class="sheet"><div class="row"><div><div style="font-size:26px;font-weight:700">${esc(b.name)}</div><div class="muted">${esc(b.shop||'')}</div></div><span class="badge ${b.open_now?'open':'closed'}" style="background:var(--card)">${b.open_now?'● Ochiq':'Yopiq'}</span></div>
-    <div style="margin:8px 0"><span class="star">★</span> <b>${b.rating||'—'}</b> <span class="muted">· ${b.reviews_count} ta sharh · ${b.work_start}–${b.work_end}</span></div>
+    <div style="margin:8px 0;font-size:19px">${stars(b.rating)} <b>${b.rating||'—'}</b> <span class="muted" style="font-size:15px">· ${b.reviews_count} ta sharh · ${b.work_start}–${b.work_end}</span></div>
     ${b.bio?`<p class="muted" style="margin:6px 0 0">${esc(b.bio)}</p>`:''}</div>
     <div style="display:flex;gap:10px;margin:14px 16px 0"><a class="btn sec sm" style="flex:1;text-decoration:none" href="${map}" target="_blank" onclick="openLink(event,this.href)">🗺 Xaritada</a><a class="btn sec sm" style="flex:1;text-decoration:none" href="tel:${esc(b.phone)}">📞 Qo'ng'iroq</a></div>
-    <div class="muted" style="margin:10px 20px 0">📍 ${esc(b.address||'')}<br>🗓 ${days.join(', ')}</div>
+    <div id="dmap" style="margin-top:14px"></div><div class="muted" style="margin:10px 20px 0">📍 ${esc(b.address||'')}<br>🗓 ${days.join(', ')}</div>
     <h2>Xizmatlar</h2><div class="list">${b.services.map(s=>`<div class="li ${sel.has(s.id)?'sel':''}" onclick="T(${s.id})"><div class="check">✓</div><div class="grow">${esc(s.name)}<div class="muted">${s.minutes} daqiqa</div></div><b>${money(s.price)}</b></div>`).join('')}</div>
-    ${b.reviews.length?`<h2>Sharhlar</h2><div class="list">${b.reviews.map(r=>`<div class="li"><div class="grow"><div class="row"><b>${esc(r.client_name||'Mijoz')}</b><span class="star">${'★'.repeat(r.rating)}${'☆'.repeat(5-r.rating)}</span></div>${r.text?`<div class="muted">${esc(r.text)}</div>`:''}</div></div>`).join('')}</div>`:''}
+    ${b.reviews.length?`<h2>Sharhlar</h2><div class="list">${b.reviews.map(r=>`<div class="li"><div class="grow"><div class="row"><b>${esc(r.client_name||'Mijoz')}</b>${stars(r.rating)}</div>${r.text?`<div class="muted">${esc(r.text)}</div>`:''}</div></div>`).join('')}</div>`:''}
     <div style="height:90px"></div>
     <div class="sticky"><button class="btn" id="go" ${sel.size?'':'disabled'}>${sel.size?`Davom etish · ${money(sum)} · ${min} daq`:'Xizmatni tanlang'}</button></div>`,navbar(b.name));
     $('#go').onclick=()=>push(()=>Booking(b,[...sel]));
+    initMini('dmap',b);
   }
   window.T=i=>{haptic();sel.has(i)?sel.delete(i):sel.add(i);const y=scrollY;draw();scrollTo(0,y)};
   draw();
+}
+function tiles(){return L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark()?'dark_all':'rastr/voyager'}/{z}/{x}/{y}{r}.png`,{maxZoom:19,subdomains:'abcd',attribution:'© OpenStreetMap © CARTO'})}
+function pinIcon(b,sel){return L.divIcon({className:'',iconSize:[46,56],iconAnchor:[23,56],html:`<div class="pin ${b.promoted?'gold':''} ${b.open_now?'':'closed'} ${sel?'sel':''}"><div class="pin-in" style="background-image:${b.photo?`url('${esc(b.photo)}'),`:''}linear-gradient(135deg,#3a3a3c,#1c1c1e)">${b.photo?'':esc(b.name[0])}</div></div>`})}
+function initMini(id,b){
+  const el=document.getElementById(id);if(!el||typeof L==='undefined'){if(el)el.remove();return}
+  const m=L.map(el,{zoomControl:false,dragging:false,scrollWheelZoom:false,touchZoom:false,doubleClickZoom:false,attributionControl:false}).setView([b.lat,b.lng],16);
+  tiles().addTo(m);L.marker([b.lat,b.lng],{icon:pinIcon(b)}).addTo(m);
+  el.onclick=()=>{const u=`https://www.google.com/maps/search/?api=1&query=${b.lat},${b.lng}`;tg?tg.openLink(u):window.open(u)};
 }
 function openLink(e,u){if(tg){e.preventDefault();tg.openLink(u)}}
 
@@ -196,7 +286,7 @@ function Booking(b,ids){
     try{await api('/book',{barber:b.id,services:ids,date,time,phone,note:$('#nt').value});localStorage.setItem('phone',phone);
       try{tg.HapticFeedback.notificationOccurred('success')}catch(e){}
       S.stack=[];S.tab='bookings';
-      setPage(`<div class="center"><div class="big">✅</div><h1 style="color:var(--text)">Bron yuborildi!</h1><p>${esc(b.name)} tasdiqlashi bilan Telegram orqali xabar beramiz.<br><br><b style="color:var(--text)">${date.split('-').reverse().join('.')} · ${time}</b></p></div><div class="wrap"><button class="btn" onclick="go('bookings')">Bronlarimga o'tish</button></div>`)
+      confetti();setPage(`<div class="center"><div class="check-anim">✓</div><h1 style="color:var(--text)">Bron yuborildi!</h1><p>${esc(b.name)} tasdiqlashi bilan Telegram orqali xabar beramiz.<br><br><b style="color:var(--text)">${date.split('-').reverse().join('.')} · ${time}</b></p></div><div class="wrap"><button class="btn" onclick="go('bookings')">Bronlarimga o'tish</button></div>`)
     }catch(e){toast(e.message);btn.disabled=false;btn.textContent='Bron qilish';if(/band/.test(e.message))loadTimes()}
   };
   loadTimes();
@@ -212,14 +302,54 @@ async function Bookings(seg=S.seg||'up'){
       <div class="muted">${esc(k.services)}</div><div style="margin:8px 0"><b>🕐 ${k.date.split('-').reverse().join('.')} · ${k.time}</b> <span class="muted">· ${money(k.total)}</span></div>
       <div class="muted">📍 ${esc(k.address||'')}</div>
       <div style="display:flex;gap:8px;margin-top:10px">${act(k)?`<button class="btn red sm" onclick="cancelB(${k.id})">Bekor qilish</button><a class="btn sec sm" style="text-decoration:none" href="https://www.google.com/maps/search/?api=1&query=${k.lat},${k.lng}" onclick="openLink(event,this.href)">🗺 Yo'l</a>`:''}
-      ${k.status==='done'&&!k.rating?`<button class="btn sm" onclick="rate(${k.id})">⭐ Baho berish</button>`:''}${k.rating?`<span class="star">${'★'.repeat(k.rating)}</span>`:''}</div></div></div>`).join(''):`<div class="center"><div class="big">📅</div><p>${seg==='up'?'Kelgusi bronlar yo\'q':'Tarix bo\'sh'}</p></div>`;
+      ${k.status==='done'&&!k.rating?`<button class="btn sm" onclick="rate(${k.id})">⭐ Baho berish</button>`:''}${k.rating?stars(k.rating):''}</div></div></div>`).join(''):`<div class="center"><div class="big">📅</div><p>${seg==='up'?'Kelgusi bronlar yo\'q':'Tarix bo\'sh'}</p></div>`;
   }catch(e){$('#bl').innerHTML=`<div class="center">${esc(e.message)}</div>`}
 }
 async function cancelB(id){const ok=tg?.showConfirm?await new Promise(r=>tg.showConfirm('Bronni bekor qilasizmi?',r)):confirm('Bronni bekor qilasizmi?');if(!ok)return;try{await api(`/bookings/${id}/cancel`,{});toast('Bekor qilindi');Bookings()}catch(e){toast(e.message)}}
 function rate(id){
-  let r=5;const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;background:#0006;z-index:90;display:flex;align-items:flex-end';
-  const draw=()=>{o.innerHTML=`<div style="background:var(--card);width:100%;border-radius:20px 20px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom))"><h3 style="margin:0 0 10px;text-align:center">Xizmatni baholang</h3><div style="text-align:center;font-size:40px">${[1,2,3,4,5].map(i=>`<span class="star" data-i="${i}">${i<=r?'★':'☆'}</span>`).join('')}</div><div class="list" style="margin:12px 0;background:var(--fill)"><div class="field"><textarea id="rt" rows="3" placeholder="Fikringiz (ixtiyoriy)"></textarea></div></div><button class="btn" id="rs">Yuborish</button></div>`;o.querySelectorAll('[data-i]').forEach(s=>s.onclick=()=>{r=+s.dataset.i;const t=$('#rt').value;draw();$('#rt').value=t});$('#rs').onclick=async()=>{try{await api('/review',{booking:id,rating:r,text:$('#rt').value});o.remove();toast('Rahmat!');Bookings()}catch(e){toast(e.message)}}};
-  o.onclick=e=>{if(e.target===o)o.remove()};draw();document.body.appendChild(o);
+  let r=0;const L5=['','Yomon 😕','Qoniqarli 🙂','Yaxshi 😊','Juda yaxshi 😍','Ajoyib! 🤩'],E=['🤔','😕','🙂','😊','😍','🤩'];
+  const o=document.createElement('div');o.className='ovl';
+  o.innerHTML=`<div><div class="grab"></div><h3 style="margin:0 0 4px;text-align:center">Xizmatni baholang</h3><div class="muted" style="text-align:center">Fikringiz boshqa mijozlarga yordam beradi</div><div class="rate-emoji" id="re">🤔</div><div class="bigstars" id="bs">${[1,2,3,4,5].map(i=>`<span data-i="${i}" style="--i:${i}">★</span>`).join('')}</div><div id="rl" class="muted" style="text-align:center;height:28px;margin-top:6px;font-weight:600"></div>
+  <div class="list" style="margin:8px 0 14px;background:var(--fill)"><div class="field"><textarea id="rt" rows="3" maxlength="400" placeholder="Fikringiz (ixtiyoriy)"></textarea></div></div><button class="btn" id="rs" disabled>Yuborish</button></div>`;
+  o.onclick=e=>{if(e.target===o)o.remove()};document.body.appendChild(o);
+  o.querySelectorAll('#bs span').forEach(sp=>sp.onclick=()=>{r=+sp.dataset.i;haptic('medium');o.querySelectorAll('#bs span').forEach(x=>{x.classList.remove('on');void x.offsetWidth;if(+x.dataset.i<=r)x.classList.add('on')});$('#re').textContent=E[r];$('#re').style.transform='scale(1.25)';setTimeout(()=>$('#re').style.transform='',200);$('#rl').textContent=L5[r];$('#rs').disabled=false});
+  $('#rs').onclick=async()=>{try{await api('/review',{booking:id,rating:r,text:$('#rt').value});o.remove();if(r>=4)confetti();toast('Rahmat! Bahoyingiz qabul qilindi ⭐');Bookings()}catch(e){toast(e.message)}};
+}
+
+/* ---------- XARITA ---------- */
+async function MapView(){
+  setPage('<div id="map"></div><button class="fab" id="loc" style="bottom:calc(80px + env(safe-area-inset-bottom))">🎯</button><div id="mc"></div>');app.firstChild.style.animation='none';
+  if(typeof L==='undefined')return $('#map').innerHTML='<div class="center">Xarita yuklanmadi. Internetni tekshiring.</div>';
+  if(!S.loc&&!S.locAsked){S.locAsked=1;S.loc=await getLoc()}
+  const c=S.loc?[S.loc.lat,S.loc.lng]:[41.3111,69.2797];
+  const m=S.mapObj=L.map('map',{zoomControl:false,attributionControl:true}).setView(c,13);tiles().addTo(m);
+  m.invalidateSize();
+  const meMark=()=>S.loc&&L.marker([S.loc.lat,S.loc.lng],{icon:L.divIcon({className:'',iconSize:[18,18],html:'<div class="me"></div>'}),interactive:false,zIndexOffset:-500}).addTo(m);meMark();
+  let rows=[];try{const p=new URLSearchParams();if(S.loc){p.set('lat',S.loc.lat);p.set('lng',S.loc.lng)}rows=await api('/barbers?'+p)}catch(e){toast(e.message)}
+  const marks={};let selId=null;
+  rows.forEach((b,i)=>{const mk=L.marker([b.lat,b.lng],{icon:pinIcon(b),zIndexOffset:b.promoted?1000:0}).addTo(m);marks[b.id]=mk;
+    mk.on('click',e=>{L.DomEvent.stopPropagation(e);haptic();if(selId)marks[selId].setIcon(pinIcon(rows.find(x=>x.id===selId)));selId=b.id;mk.setIcon(pinIcon(b,true));m.flyTo([b.lat,b.lng],Math.max(m.getZoom(),15),{duration:.6});
+      $('#mc').innerHTML=`<div class="mcard"><div class="row" style="align-items:flex-start;gap:12px"><div class="ph2" ${ph(b)}>${initial(b)}</div><div style="flex:1;min-width:0"><div class="row"><b style="font-size:18px">${esc(b.name)}</b>${b.promoted?'<span class="tb" style="position:static">TOP</span>':''}</div><div class="muted" style="font-size:14px">${esc(b.shop||'')}</div><div style="margin:3px 0">${stars(b.rating)} <b>${b.rating||'—'}</b> <span class="muted">(${b.reviews})</span></div><div class="muted" style="font-size:14px">${b.distance!=null?'📍 '+dist(b.distance)+' · ':''}${b.open_now?'🟢 Ochiq':'⚪️ Yopiq'}${b.price_from?' · '+money(b.price_from)+' dan':''}</div></div></div>
+      <div style="display:flex;gap:10px;margin-top:12px"><a class="btn sec sm" style="flex:1;text-decoration:none" href="https://www.google.com/maps/dir/?api=1&destination=${b.lat},${b.lng}" onclick="openLink(event,this.href)">🧭 Yo'nalish</a><button class="btn sm" style="flex:1.4" onclick="S.mapKeep=1;push(()=>Detail(${b.id}))">Bron qilish</button></div></div>`});
+  });
+  m.on('click',()=>{$('#mc').innerHTML='';if(selId){marks[selId].setIcon(pinIcon(rows.find(x=>x.id===selId)));selId=null}});
+  const pts=rows.slice(0,4).map(b=>[b.lat,b.lng]);if(S.loc)pts.push(c);if(pts.length>1)m.fitBounds(pts,{padding:[60,60],maxZoom:15});
+  $('#loc').onclick=async()=>{haptic();const l=await getLoc();if(l){S.loc=l;m.flyTo([l.lat,l.lng],15,{duration:.8});meMark()}else toast('Joylashuvga ruxsat bering')};
+}
+
+/* ---------- REYTING ---------- */
+async function Top(){
+  setPage('<h1 class="large">Reyting</h1><div id="tp"><div class="sk"></div></div>');
+  try{
+    const r=await api('/top'),rk=r.ranked,C=['#ffcc00','#c7c7cc','#d89a5b'];
+    const av=b=>`<div class="av" style="--c:${C[b._r]};${b.photo?`background-image:url('${esc(b.photo)}'),linear-gradient(135deg,#3a3a3c,#1c1c1e)`:''}">${initial(b)}<i>${b._r+1}</i></div>`;
+    rk.forEach((b,i)=>b._r=i);
+    const pod=rk.slice(0,3),order=[pod[1],pod[0],pod[2]].filter(Boolean),H=[60,90,40];
+    $('#tp').innerHTML=(r.ads.length?`<h2 class="hl">🚀 Reklama</h2><div class="rail">${r.ads.map(b=>`<div class="mini rise" onclick="push(()=>Detail(${b.id}))"><div class="photo" ${ph(b)}>${initial(b)}<span class="tb">TOP</span></div><div class="body"><div class="row"><b>${esc(b.name)}</b><span>${stars(b.rating)}</span></div><div class="muted" style="font-size:13px">${esc(b.shop||'')}</div></div></div>`).join('')}</div>`:'')+
+    (rk.length?`<h2 class="hl">🏆 Eng yaxshi barberlar</h2><div class="podium">${order.map(b=>`<div class="pod p${b._r+1} rise" style="--c:${C[b._r]};--h:${H[b._r]}px;animation-delay:${b._r*120}ms" onclick="push(()=>Detail(${b.id}))">${av(b)}<b>${esc(b.name.split(' ')[0])}</b>${stars(b.rating)}<small>${b.rating} · ${b.reviews} sharh</small><div class="bar"></div></div>`).join('')}</div>
+    <div class="list" style="margin-top:14px">${rk.slice(3).map((b,i)=>`<div class="li rise" style="animation-delay:${i*50}ms" onclick="push(()=>Detail(${b.id}))"><span class="rk">${i+4}</span><div class="avs" ${ph(b)}>${initial(b)}</div><div class="grow"><b>${esc(b.name)}</b><div class="muted" style="font-size:14px">${esc(b.shop||'')}</div></div><div style="text-align:right">${stars(b.rating)}<div class="muted" style="font-size:13px"><b style="color:var(--text)">${b.rating}</b> · ${b.reviews}</div></div></div>`).join('')||'<div class="li muted">Boshqa barberlar baho kutmoqda</div>'}</div>
+    <div class="muted" style="margin:12px 24px;font-size:13px">Reyting o'rtacha baho va sharhlar soniga qarab hisoblanadi — shuning uchun ko'p mijozdan yuqori baho olgan barber yuqorida turadi.</div>`:`<div class="center"><div class="big">🏆</div><p>Hali baholar yo'q. Birinchi baho beruvchi bo'ling!</p></div>`);
+  }catch(e){$('#tp').innerHTML=`<div class="center">${esc(e.message)}</div>`}
 }
 
 /* ---------- PROFILE / BARBER ---------- */
@@ -234,10 +364,11 @@ async function Profile(){
 async function BarberDash(seg=S.bseg||'new'){
   S.bseg=seg;const b=S.me.barber;
   setPage(`<h1 class="large">Barber paneli</h1><div class="list"><div class="li"><div class="photo" ${ph(b)} style="width:56px;height:56px;border-radius:50%;font-size:24px">${initial(b)}</div><div class="grow"><b>${esc(b.name)}</b><div class="muted">${esc(b.shop||'')} · ${b.active?'🟢 Faol':'⚪️ O\'chirilgan'}</div></div><button class="btn sec sm" onclick="push(()=>BarberForm(true))">Tahrirlash</button></div></div>
-  <div id="st" class="stat" style="margin-top:14px"></div>
+  <div id="st" class="stat" style="margin-top:14px"></div><div id="pr"></div>
   <div class="seg"><button class="${seg==='new'?'on':''}" onclick="BarberDash('new')">So'rovlar</button><button class="${seg==='today'?'on':''}" onclick="BarberDash('today')">Bugun</button><button class="${seg==='all'?'on':''}" onclick="BarberDash('all')">Barchasi</button></div><div id="bl"></div>`);
   try{
     const r=await api('/barber/bookings'),today=new Date().toISOString().slice(0,10),loc=new Date();const td=`${loc.getFullYear()}-${String(loc.getMonth()+1).padStart(2,'0')}-${String(loc.getDate()).padStart(2,'0')}`;
+    api('/barber/promo').then(p=>{$('#pr').innerHTML=`<div class="promo rise"><div style="font-size:13px;font-weight:700;opacity:.7">🚀 REKLAMA</div><div style="font-size:21px;font-weight:800;margin:2px 0">${p.active?'TOP da turibsiz':'TOP ga chiqing'}</div><div style="font-size:14px;opacity:.85">${p.active?'Tugash: '+esc(p.until):'Mijozlar ro\'yxati, xarita va reytingning eng tepasida ko\'rinasiz — 3 baravar ko\'p bron.'}</div>${p.pending?'<div style="margin-top:10px;font-weight:700">⏳ So\'rov ko\'rib chiqilmoqda</div>':`<button class="btn" onclick="promoSheet()">${p.active?'Muddatni uzaytirish':'Reklama berish'}</button>`}</div>`}).catch(()=>{});
     $('#st').innerHTML=`<div><b>${r.month_done}</b><span class="muted">30 kunda mijoz</span></div><div><b style="font-size:17px;line-height:30px">${money(r.month_sum)}</b><span class="muted">30 kunda daromad</span></div>`;
     let rows=r.bookings.filter(k=>!['cancelled'].includes(k.status)||seg==='all');
     if(seg==='new')rows=rows.filter(k=>k.status==='pending');if(seg==='today')rows=rows.filter(k=>k.date===td&&k.status!=='cancelled');
@@ -247,6 +378,12 @@ async function BarberDash(seg=S.bseg||'new'){
     ${k.status==='pending'?`<button class="btn sm" onclick="setSt(${k.id},'confirmed')">✅ Tasdiqlash</button><button class="btn red sm" onclick="setSt(${k.id},'cancelled')">Rad etish</button>`:''}
     ${k.status==='confirmed'?`<button class="btn sm" onclick="setSt(${k.id},'done')">✔️ Bajarildi</button><button class="btn red sm" onclick="setSt(${k.id},'noshow')">Kelmadi</button>`:''}</div></div></div>`).join(''):`<div class="center"><div class="big">🗓</div><p>Hozircha bron yo'q</p></div>`;
   }catch(e){$('#bl').innerHTML=`<div class="center">${esc(e.message)}</div>`}
+}
+async function promoSheet(){
+  const p=await api('/barber/promo');let sel=Object.keys(p.plans)[0];
+  const o=document.createElement('div');o.className='ovl';
+  const draw=()=>{o.innerHTML=`<div><div class="grab"></div><h3 style="margin:0 0 4px;text-align:center">🚀 TOP reklama</h3><div class="muted" style="text-align:center;margin-bottom:14px">Ro'yxat, xarita va reytingda birinchi o'rinda + oltin TOP belgisi</div>${Object.entries(p.plans).map(([d,pr])=>`<div class="plan ${sel===d?'on':''}" data-d="${d}"><div><b>${d} kun</b><div class="muted" style="font-size:14px">kuniga ${Math.round(pr/d).toLocaleString('ru-RU')} so'm</div></div><b style="font-size:19px">${money(pr)}</b></div>`).join('')}<div class="muted" style="font-size:13px;margin:4px 4px 14px">To'lov qilgach admin TOP ni yoqadi. Rekvizitlar so'rovdan keyin Telegram'ga yuboriladi.</div><button class="btn" id="pg">So'rov yuborish</button></div>`;o.querySelectorAll('.plan').forEach(x=>x.onclick=()=>{sel=x.dataset.d;haptic();draw()});$('#pg').onclick=async()=>{try{await api('/barber/promo',{days:+sel});o.remove();toast('So\'rov yuborildi. Telegram\'ni tekshiring 💬');BarberDash()}catch(e){toast(e.message)}}};
+  o.onclick=e=>{if(e.target===o)o.remove()};document.body.appendChild(o);draw();
 }
 async function setSt(id,s){try{await api(`/barber/bookings/${id}/status`,{status:s});haptic();BarberDash()}catch(e){toast(e.message)}}
 
