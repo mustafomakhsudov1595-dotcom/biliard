@@ -113,6 +113,88 @@ async function freeSlots(env, b, date, minutes) {
   return out;
 }
 
+
+/* ---------- AI stilist ---------- */
+const CLAUDE_MODEL = 'claude-sonnet-5-5';
+const bytesOf = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+const parseImg = d => { const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(d || ''); return m && m[1].length < 1_500_000 ? m[1] : null; };
+async function aiLimit(env, uid, kind, max) {
+  const day = nowT().date;
+  await run(env, 'INSERT INTO ai_usage(tg_id,day,kind,n) VALUES(?,?,?,1) ON CONFLICT(tg_id,day,kind) DO UPDATE SET n=n+1', uid, day, kind);
+  return (await one(env, 'SELECT n FROM ai_usage WHERE tg_id=? AND day=? AND kind=?', uid, day, kind)).n <= max;
+}
+async function claude(env, { system, messages, max = 900 }) {
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+    body: JSON.stringify({ model: CLAUDE_MODEL, max_tokens: max, system, messages }) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error?.message || 'Claude xatosi');
+  return j.content.filter(c => c.type === 'text').map(c => c.text).join('');
+}
+const imgBlock = b64 => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64 } });
+const jsonOf = t => { const m = t.match(/\{[\s\S]*\}/); if (!m) throw new Error('AI javobi tushunarsiz'); return JSON.parse(m[0]); };
+
+const CHAT_SYS = `Siz "Barber Book" ilovasining AI stilistisiz: soch turmagi, soqol, yuz shakliga mos uslub va soch parvarishi bo'yicha mutaxassis.
+Qoidalar: o'zbek tilida (lotin yozuvi) javob bering; do'stona, aniq va qisqa (6-8 gapdan oshmasin); kerak bo'lsa 2-3 ta aniq variant bering va nega mos kelishini yuz shakli/soch turiga bog'lab tushuntiring.
+Narx, barber yoki bo'sh vaqtlarni o'ylab topmang — bron uchun foydalanuvchini ilovadagi "Barberlar" va "Xarita" bo'limiga yo'naltiring. Tibbiy tashxis qo'ymang (jiddiy soch/teri muammosida shifokorga murojaat qilishni tavsiya qiling). Mavzudan chetga chiqmang.`;
+
+const ANALYZE_SYS = `Siz professional stilistsiz. Foydalanuvchi selfi yuboradi. Faqat JSON qaytaring (boshqa matn yo'q):
+{"usable":bool,"reason":"usable=false bo'lsa o'zbekcha sabab (yuz ko'rinmaydi / bir nechta odam / juda qorong'i yoki xira / bosh kiyim sochni yopgan / yuz yon tomondan)",
+"gender":"male|female|unknown","face_shape":"oval|round|square|rectangle|heart|diamond|triangle","face_shape_uz":"o'zbekcha nom","confidence":0..1,
+"hair":{"type":"o'zbekcha: tekis/to'lqinli/jingalak","length":"qisqa/o'rta/uzun","density":"siyrak/o'rtacha/qalin"},"facial_hair":"o'zbekcha tavsif yoki yo'q",
+"summary_uz":"2-3 gap: yuz shakli, peshona/jag' xususiyati va nimaga e'tibor berish kerakligi",
+"styles":[{"name_uz":"uslub nomi","why_uz":"1-2 gap nega aynan shu yuzga mos","edit_prompt_en":"inglizcha aniq tavsif: soch uzunligi, yon tomonlar, tepa qismi, fade/taper, soch yo'nalishi, soqol o'zgarmaydi"}]}
+Aynan 4 ta turli, amalda ishlaydigan uslub bering (qisqa/o'rta/klassik/zamonaviy xilma-xil), foydalanuvchining soch turi va zichligiga REAL mos bo'lsin. Aniq bilmasangiz confidence ni pasaytiring — o'ylab topmang.`;
+
+async function aiRoutes(req, env, user, path, body) {
+  if (!env.ANTHROPIC_API_KEY) return fail('AI hali sozlanmagan (ANTHROPIC_API_KEY)', 503);
+  if (path === '/api/ai/chat') {
+    if (!(await aiLimit(env, user.id, 'chat', 60))) return fail("Bugungi suhbat limiti tugadi. Ertaga davom eting 🙂", 429);
+    const msgs = (body.messages || []).slice(-12).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: clean(m.content, 1500) })).filter(m => m.content);
+    if (!msgs.length || msgs[msgs.length - 1].role !== 'user') return fail('Savol yozing');
+    while (msgs[0].role !== 'user') msgs.shift();
+    const ctx = body.context ? `\n\nFoydalanuvchi rasmi tahlili (ishoning): ${clean(body.context, 800)}` : '';
+    return json({ reply: await claude(env, { system: CHAT_SYS + ctx, messages: msgs, max: 700 }) });
+  }
+  if (path === '/api/ai/analyze') {
+    const img = parseImg(body.image); if (!img) return fail("Rasm noto'g'ri yoki juda katta");
+    if (!(await aiLimit(env, user.id, 'analyze', 6))) return fail('Bugungi rasm tahlili limiti tugadi', 429);
+    const out = jsonOf(await claude(env, { system: ANALYZE_SYS, max: 1500, messages: [{ role: 'user', content: [imgBlock(img), { type: 'text', text: 'Yuzni tahlil qiling.' }] }] }));
+    if (out.usable && (!Array.isArray(out.styles) || out.styles.length < 4)) out.usable = false, out.reason = "Tahlil to'liq bo'lmadi, qayta urinib ko'ring";
+    if (out.styles) out.styles = out.styles.slice(0, 4).map(s => ({ name_uz: clean(s.name_uz, 60), why_uz: clean(s.why_uz, 300), edit_prompt_en: clean(s.edit_prompt_en, 500) }));
+    return json(out);
+  }
+  if (path === '/api/ai/style') {
+    if (!env.OPENAI_API_KEY) return fail('Rasm AI sozlanmagan (OPENAI_API_KEY)', 503);
+    const img = parseImg(body.image); const style = clean(body.edit_prompt_en, 500);
+    if (!img || !style) return fail("Ma'lumot to'liq emas");
+    if (!(await aiLimit(env, user.id, 'style', 24))) return fail('Bugungi rasm limiti tugadi', 429);
+    const prompt = `Edit this photo: change ONLY the hairstyle to: ${style}. Keep the exact same person: identical face, facial features, skin tone and texture, facial hair, expression, age, head pose and angle, clothing, background and lighting. Photorealistic result with natural hair texture, realistic hairline and natural shading — no stylization, no cartoon look, no text, no watermark.`;
+    const size = body.portrait === false ? '1536x1024' : '1024x1536';
+    let best = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const fd = new FormData();
+      fd.append('model', 'gpt-image-1'); fd.append('prompt', prompt); fd.append('size', size); fd.append('quality', 'medium'); fd.append('input_fidelity', 'high'); fd.append('output_format', 'jpeg'); fd.append('output_compression', '85'); fd.append('n', '1');
+      fd.append('image', new Blob([bytesOf(img)], { type: 'image/jpeg' }), 'photo.jpg');
+      const r = await fetch('https://api.openai.com/v1/images/edits', { method: 'POST', headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}` }, body: fd });
+      const j = await r.json();
+      if (!r.ok) { if (best) break; return fail(j.error?.message?.slice(0, 160) || 'Rasm yaratilmadi', 502); }
+      const out = j.data[0].b64_json;
+      // Sifat tekshiruvi: bir xil odammi, faqat soch o'zgardimi, uslubga mosmi, realistikmi
+      let v = null;
+      try {
+        v = jsonOf(await claude(env, { max: 300, system: `Siz qat'iy sifat nazoratchisisiz. 1-rasm asl, 2-rasm AI tahriri. Faqat JSON: {"same_person":bool,"only_hair_changed":bool,"matches_style":bool,"realistic":bool,"issues":"qisqa"}. same_person faqat yuz aniq o'sha odam bo'lsa true (yosh, qosh, ko'z, burun, jag', soqol). Shubha bo'lsa false.`,
+          messages: [{ role: 'user', content: [imgBlock(img), { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: out } }, { type: 'text', text: `Kerakli uslub: ${style}` }] }] }));
+      } catch { /* tekshiruv ishlamasa ham natijani qaytaramiz */ }
+      const ok = !!v && v.same_person && v.only_hair_changed && v.matches_style && v.realistic;
+      if (!best || ok) best = { image: out, verified: ok, checked: !!v, issues: v?.issues || '' };
+      if (ok) break;
+    }
+    return json(best);
+  }
+  return fail('Topilmadi', 404);
+}
+
 /* ---------- API ---------- */
 async function api(req, env, url) {
   const user = await verify(env, req.headers.get('X-Init-Data') || '');
@@ -123,6 +205,7 @@ async function api(req, env, url) {
   const body = m === 'POST' ? await req.json().catch(() => ({})) : {};
   const sp = url.searchParams;
   let g;
+  if (path.startsWith('/api/ai/') && m === 'POST') return aiRoutes(req, env, user, path, body);
 
   if (m === 'GET' && path === '/api/barbers')
     return json(await barbers(env, sp.get('lat') ? +sp.get('lat') : null, sp.get('lng') ? +sp.get('lng') : null, sp.get('q')));

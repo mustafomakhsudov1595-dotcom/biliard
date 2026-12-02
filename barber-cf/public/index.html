@@ -149,6 +149,31 @@ h2.hl{display:flex;align-items:center;gap:6px;margin-top:6px}
 .check-anim{width:96px;height:96px;margin:0 auto 16px;border-radius:50%;background:var(--green);display:flex;align-items:center;justify-content:center;color:#fff;font-size:52px;animation:pop .6s cubic-bezier(.3,1.8,.5,1),glow 1.6s .4s}
 @keyframes glow{50%{box-shadow:0 0 0 24px #34c75922}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.ai-hero{margin:0 16px 14px;border-radius:24px;padding:20px;color:#fff;background:linear-gradient(135deg,#5e5ce6,#bf5af2 55%,#ff375f);box-shadow:0 14px 34px rgba(94,92,230,.4);position:relative;overflow:hidden}
+.ai-hero:before{content:"";position:absolute;width:220px;height:220px;right:-60px;top:-80px;border-radius:50%;background:radial-gradient(#fff5,transparent 70%);animation:float 6s ease-in-out infinite}
+@keyframes float{50%{transform:translate(-20px,20px) scale(1.15)}}
+.ai-hero .btn{background:#fff;color:#5e5ce6;box-shadow:none;margin-top:12px}
+.shot{position:relative;margin:0 16px 14px;border-radius:22px;overflow:hidden;box-shadow:var(--shadow);background:#000}
+.shot img{display:block;width:100%;max-height:420px;object-fit:cover}
+.scan{position:absolute;left:0;right:0;height:3px;background:linear-gradient(90deg,transparent,#0ff,transparent);box-shadow:0 0 22px 6px #0ff8;animation:scan 1.8s ease-in-out infinite}
+@keyframes scan{0%{top:0}50%{top:100%}100%{top:0}}
+.vgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0 16px}
+.vcard{background:var(--card);border-radius:18px;overflow:hidden;box-shadow:var(--shadow);position:relative}
+.vimg{aspect-ratio:2/3;background:linear-gradient(110deg,var(--fill) 30%,transparent 50%,var(--fill) 70%) 0 0/200% 100%;animation:sh 1.3s infinite;display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:13px;text-align:center;padding:10px}
+.vimg.done{animation:none;background:#000 center/cover}
+.vcard .vb{padding:9px 11px 11px}.vcard b{font-size:15px}.vcard small{display:block;color:var(--sub);font-size:12px;line-height:1.3;margin-top:2px}
+.vtag{position:absolute;top:8px;left:8px;font-size:11px;font-weight:700;border-radius:9px;padding:3px 8px;background:#34c759;color:#fff}.vtag.w{background:#ff9500}
+.vnum{position:absolute;top:8px;right:8px;width:24px;height:24px;border-radius:50%;background:var(--glass);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;z-index:2}
+.bubble{max-width:82%;padding:10px 14px;border-radius:20px;margin:4px 16px;white-space:pre-wrap;animation:rise .35s cubic-bezier(.2,.8,.2,1);line-height:1.38;font-size:16px}
+.bubble.u{margin-left:auto;background:var(--blue);color:#fff;border-bottom-right-radius:6px}
+.bubble.a{background:var(--card);box-shadow:var(--shadow);border-bottom-left-radius:6px}
+.typing span{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--sub);margin:0 2px;animation:dot 1.2s infinite}.typing span:nth-child(2){animation-delay:.15s}.typing span:nth-child(3){animation-delay:.3s}
+@keyframes dot{0%,60%,100%{transform:none;opacity:.4}30%{transform:translateY(-6px);opacity:1}}
+.chatbar{position:fixed;left:0;right:0;bottom:calc(58px + env(safe-area-inset-bottom));padding:8px 12px;background:var(--glass);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--sep);display:flex;gap:8px;align-items:flex-end;z-index:35}
+.chatbar textarea{flex:1;border:0;outline:0;background:var(--fill);border-radius:20px;padding:9px 14px;resize:none;max-height:100px;font-size:16px}
+.chatbar button{width:38px;height:38px;border-radius:50%;border:0;background:var(--blue);color:#fff;font-size:18px;flex:none}
+.facechips{display:flex;gap:8px;flex-wrap:wrap;margin:0 16px 10px}.fc{background:var(--card);border-radius:14px;padding:8px 12px;box-shadow:var(--shadow);font-size:14px}.fc b{display:block;font-size:16px}
 </style>
 </head>
 <body>
@@ -180,14 +205,14 @@ function ph(b){return b.photo?`style="background-image:url('${esc(b.photo)}'),li
 function initial(b){return b.photo?'':esc((b.name||'?')[0])}
 function dist(d){return d==null?'':d<1?Math.round(d*1000)+' m':d.toFixed(1)+' km'}
 const app=$('#app');
-function tabbar(){return `<div class="tabbar">${[['home','💈','Barberlar'],['map','🗺','Xarita'],['top','🏆','Reyting'],['bookings','📅','Bronlar'],['profile','👤','Profil']].map(([k,i,l])=>`<button class="${S.tab===k?'on':''}" onclick="go('${k}')"><span>${i}</span>${l}</button>`).join('')}</div>`}
+function tabbar(){return `<div class="tabbar">${[['home','💈','Barber'],['map','🗺','Xarita'],['ai','✨','AI'],['top','🏆','Reyting'],['bookings','📅','Bronlar'],['profile','👤','Profil']].map(([k,i,l])=>`<button class="${S.tab===k?'on':''}" onclick="go('${k}')"><span>${i}</span>${l}</button>`).join('')}</div>`}
 function go(t){if(t===S.tab&&!S.stack.length)return;haptic();S.tab=t;S.stack=[];render()}
 function push(fn){S.stack.push(fn);haptic();fn()}
 function back(){S.stack.pop();const f=S.stack[S.stack.length-1];f?f():render()}
 function setPage(html,nav){app.innerHTML=`<div class="page">${nav||''}${html}</div>${nav?'':tabbar()}`;window.scrollTo(0,0)}
 function navbar(t){return `<div class="nav"><button class="back" onclick="back()">‹ Orqaga</button>${esc(t)}</div>`}
 
-function render(){if(S.mapObj){S.mapObj.remove();S.mapObj=null}({home:Home,map:MapView,top:Top,bookings:Bookings,profile:Profile})[S.tab]()}
+function render(){if(S.mapObj){S.mapObj.remove();S.mapObj=null}({home:Home,map:MapView,ai:AI,top:Top,bookings:Bookings,profile:Profile})[S.tab]()}
 
 /* ---------- HOME ---------- */
 function getLoc(){return new Promise(res=>{
@@ -314,6 +339,62 @@ function rate(id){
   o.onclick=e=>{if(e.target===o)o.remove()};document.body.appendChild(o);
   o.querySelectorAll('#bs span').forEach(sp=>sp.onclick=()=>{r=+sp.dataset.i;haptic('medium');o.querySelectorAll('#bs span').forEach(x=>{x.classList.remove('on');void x.offsetWidth;if(+x.dataset.i<=r)x.classList.add('on')});$('#re').textContent=E[r];$('#re').style.transform='scale(1.25)';setTimeout(()=>$('#re').style.transform='',200);$('#rl').textContent=L5[r];$('#rs').disabled=false});
   $('#rs').onclick=async()=>{try{await api('/review',{booking:id,rating:r,text:$('#rt').value});o.remove();if(r>=4)confetti();toast('Rahmat! Bahoyingiz qabul qilindi ⭐');Bookings()}catch(e){toast(e.message)}};
+}
+
+/* ---------- AI STILIST ---------- */
+const A=S.ai={seg:'photo',img:null,portrait:true,analysis:null,results:[],chat:[],busy:false};
+function shrink2(file,max=1024){return new Promise((res,rej)=>{if(!file)return rej(new Error('Rasm tanlanmadi'));const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);res({url:c.toDataURL('image/jpeg',.88),portrait:c.height>=c.width})};im.onerror=()=>rej(new Error('Rasm ochilmadi'));im.src=URL.createObjectURL(file)})}
+function AI(){
+  setPage(`<h1 class="large">AI Stilist ✨</h1><div class="seg"><button class="${A.seg==='photo'?'on':''}" onclick="A.seg='photo';AI()">📸 Rasm bilan</button><button class="${A.seg==='chat'?'on':''}" onclick="A.seg='chat';AI()">💬 Suhbat</button></div><div id="aib"></div>`);
+  A.seg==='photo'?aiPhoto():aiChat();
+}
+function aiPhoto(){
+  const b=$('#aib');
+  if(!A.img){b.innerHTML=`<div class="ai-hero rise"><div style="font-size:13px;font-weight:700;opacity:.8">SUN'IY INTELLEKT</div><div style="font-size:24px;font-weight:800;margin:4px 0">Yuzingizga mos soch uslubi</div><div style="opacity:.9;font-size:15px">Selfi yuklang — yuz shaklingizni aniqlab, o'zingizda 4 xil uslubni ko'rsatamiz.</div><label class="btn">📷 Rasm tanlash<input type="file" id="pf" accept="image/*" hidden></label></div>
+  <div class="list"><div class="li"><span>💡</span><div class="grow muted" style="font-size:14px">Yuzingiz to'g'ridan-to'g'ri ko'rinsin, yorug' joyda, sochni yopmaydigan bosh kiyimsiz, kadrda faqat siz.</div></div><div class="li"><span>🔒</span><div class="grow muted" style="font-size:14px">Rasm saqlanmaydi — faqat tahlil uchun AI ga yuboriladi.</div></div></div>`;
+    $('#pf').onchange=async e=>{try{const r=await shrink2(e.target.files[0]);A.img=r.url;A.portrait=r.portrait;A.analysis=null;A.results=[];aiPhoto()}catch(x){toast(x.message)}};return}
+  const an=A.analysis;
+  b.innerHTML=`<div class="shot"><img src="${A.img}">${A.busy==='analyze'?'<div class="scan"></div>':''}</div>
+  <div style="display:flex;gap:10px;margin:0 16px 14px"><label class="btn sec sm" style="flex:1">🔄 Boshqa rasm<input type="file" id="pf" accept="image/*" hidden></label>${!an?`<button class="btn sm" style="flex:1.4" id="an" ${A.busy?'disabled':''}>${A.busy==='analyze'?'Tahlil qilinmoqda…':'✨ Tahlil qilish'}</button>`:''}</div>
+  ${an?`<div class="facechips rise"><div class="fc"><span class="muted">Yuz shakli</span><b>${esc(an.face_shape_uz)}</b></div><div class="fc"><span class="muted">Soch</span><b>${esc(an.hair?.type||'—')}, ${esc(an.hair?.length||'')}</b></div><div class="fc"><span class="muted">Aniqlik</span><b>${Math.round((an.confidence||0)*100)}%</b></div></div>
+  <div class="list rise"><div class="li"><div class="grow" style="font-size:15px">${esc(an.summary_uz)}</div></div></div>
+  <h2>Sizga mos 4 uslub</h2><div class="vgrid">${an.styles.map((s,i)=>`<div class="vcard rise" style="animation-delay:${i*90}ms"><span class="vnum">${i+1}</span><div class="vimg" id="v${i}">${A.results[i]?'':'🎨 Chizilmoqda…<br>20-60 soniya'}</div><div class="vb"><b>${esc(s.name_uz)}</b><small>${esc(s.why_uz)}</small></div></div>`).join('')}</div>
+  <div class="wrap" style="margin-top:16px"><button class="btn" onclick="go('home')">💈 Shu uslub uchun barber topish</button><button class="btn sec" style="margin-top:10px" onclick="A.seg='chat';AI()">💬 Stilistdan so'rash</button></div>`:''}`;
+  $('#pf').onchange=async e=>{try{const r=await shrink2(e.target.files[0]);A.img=r.url;A.portrait=r.portrait;A.analysis=null;A.results=[];aiPhoto()}catch(x){toast(x.message)}};
+  if($('#an'))$('#an').onclick=aiAnalyze;
+  if(an)an.styles.forEach((s,i)=>A.results[i]?paintV(i):0);
+}
+function paintV(i){const r=A.results[i],el=$('#v'+i);if(!el)return;el.classList.add('done');el.style.backgroundImage=`url(data:image/jpeg;base64,${r.image})`;el.innerHTML=r.verified?'<span class="vtag">✓ Tekshirildi</span>':'<span class="vtag w">⚠ Aniqligi past</span>';el.onclick=()=>{const w=document.createElement('div');w.className='ovl';w.style.alignItems='center';w.innerHTML=`<div style="border-radius:20px;padding:10px;max-width:420px;margin:auto"><img src="data:image/jpeg;base64,${r.image}" style="width:100%;border-radius:14px;display:block"><div class="row" style="margin:10px 4px 0"><b>${esc(A.analysis.styles[i].name_uz)}</b><button class="btn sm" id="cl">Yopish</button></div></div>`;w.onclick=e=>{if(e.target===w||e.target.id==='cl')w.remove()};document.body.appendChild(w)}}
+async function aiAnalyze(){
+  A.busy='analyze';aiPhoto();
+  try{
+    const an=await api('/ai/analyze',{image:A.img});
+    if(!an.usable){A.busy=false;aiPhoto();return toast(an.reason||'Rasm mos emas, boshqasini yuklang')}
+    A.analysis=an;A.busy=false;A.results=[];aiPhoto();haptic('medium');
+    // 4 ta variantni parallel yaratish (har biri alohida tekshiriladi)
+    an.styles.forEach(async(s,i)=>{
+      for(let t=0;t<2&&!A.results[i];t++){
+        try{A.results[i]=await api('/ai/style',{image:A.img,edit_prompt_en:s.edit_prompt_en,portrait:A.portrait});paintV(i);if(A.results.filter(Boolean).length===4)confetti()}
+        catch(e){if(t===1){const el=$('#v'+i);if(el){el.classList.add('done');el.style.background='var(--fill)';el.innerHTML='Yaratilmadi: '+esc(e.message)}}}
+      }
+    });
+  }catch(e){A.busy=false;aiPhoto();toast(e.message)}
+}
+function aiChat(){
+  const b=$('#aib');
+  const sug=['Yuzim dumaloq, qaysi soch mos?','Qalin soqol qanday parvarishlanadi?','Yozda qulay qisqa soch uslubi','Siyrak sochga qanday uslub?'];
+  b.innerHTML=`<div id="msgs">${A.chat.length?A.chat.map(m=>`<div class="bubble ${m.role==='user'?'u':'a'}">${esc(m.content)}</div>`).join(''):`<div class="center" style="padding:30px 24px"><div class="big">💈</div><p>Salom! Men AI stilistman. Yuz shakli, soch va soqol bo'yicha so'rang.</p><div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center">${sug.map(x=>`<button class="chip" onclick="aiSend('${x}')">${x}</button>`).join('')}</div></div>`}</div><div style="height:130px"></div>
+  <div class="chatbar"><textarea id="ci" rows="1" placeholder="Savolingizni yozing…"></textarea><button id="cs">↑</button></div>`;
+  $('#cs').onclick=()=>aiSend($('#ci').value);$('#ci').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();aiSend($('#ci').value)}};
+  window.scrollTo(0,document.body.scrollHeight);
+}
+async function aiSend(t){
+  t=(t||'').trim();if(!t||A.busy)return;A.busy='chat';A.chat.push({role:'user',content:t});aiChat();
+  $('#msgs').insertAdjacentHTML('beforeend','<div class="bubble a typing" id="ty"><span></span><span></span><span></span></div>');window.scrollTo(0,document.body.scrollHeight);
+  try{const ctx=A.analysis?`Yuz shakli: ${A.analysis.face_shape_uz}. Soch: ${A.analysis.hair?.type}, ${A.analysis.hair?.length}, ${A.analysis.hair?.density}. ${A.analysis.summary_uz}`:'';
+    const r=await api('/ai/chat',{messages:A.chat,context:ctx});A.chat.push({role:'assistant',content:r.reply})}
+  catch(e){A.chat.pop();toast(e.message)}
+  A.busy=false;aiChat();
 }
 
 /* ---------- XARITA ---------- */
