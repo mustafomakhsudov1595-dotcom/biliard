@@ -41,12 +41,26 @@ async def safe_delete(bot: Bot, chat_id: int, mid: int | None):
             pass
 
 
-def is_admin(uid: int) -> bool:
-    return uid in config.ADMIN_IDS
+def group_id() -> int | None:
+    v = db.get_setting("orders_chat")
+    return int(v) if v else config.ORDERS_CHAT_ID
+
+
+async def is_admin(bot: Bot, uid: int, chat_id: int | None = None) -> bool:
+    """ADMIN_IDS dagilar yoki buyurtmalar guruhining adminlari."""
+    if uid in config.ADMIN_IDS:
+        return True
+    if chat_id and chat_id == group_id():
+        try:
+            return (await bot.get_chat_member(chat_id, uid)).status in ("creator", "administrator")
+        except Exception:
+            return False
+    return False
 
 
 def targets() -> list[int]:
-    return list(dict.fromkeys(config.ADMIN_IDS + ([config.ORDERS_CHAT_ID] if config.ORDERS_CHAT_ID else [])))
+    g = group_id()
+    return list(dict.fromkeys(config.ADMIN_IDS + ([g] if g else [])))
 
 
 async def set_kb(bot: Bot, chat_id: int, d: dict):
@@ -354,9 +368,26 @@ async def notify_admins(bot: Bot, oid: int):
             pass
 
 
+@router.message(Command("setgroup"))
+async def set_group(m: Message, bot: Bot):
+    if m.chat.type not in ("group", "supergroup"):
+        return await m.answer("Bu buyruqni <b>guruh ichida</b> yuboring (botni avval guruhga qo'shing).")
+    member = await bot.get_chat_member(m.chat.id, m.from_user.id)
+    if m.from_user.id not in config.ADMIN_IDS and member.status not in ("creator", "administrator"):
+        return await m.answer("⛔ Faqat guruh admini sozlay oladi.")
+    db.set_setting("orders_chat", m.chat.id)
+    await m.answer("✅ <b>Tayyor!</b> Endi barcha yangi buyurtmalar shu guruhga keladi.\n"
+                   "Tugmalarni faqat guruh adminlari bosa oladi.")
+
+
+@router.message(Command("id"))
+async def chat_id(m: Message):
+    await m.answer(f"Chat ID: <code>{m.chat.id}</code>\nSizning ID: <code>{m.from_user.id}</code>")
+
+
 @router.message(Command("admin"))
-async def admin_panel(m: Message):
-    if not is_admin(m.from_user.id):
+async def admin_panel(m: Message, bot: Bot):
+    if not await is_admin(bot, m.from_user.id, m.chat.id):
         return
     s = db.stats()
     await m.answer(f"🛠 <b>Admin panel</b>\n{ui.LINE}\n👥 Foydalanuvchilar: <b>{s['users']}</b>\n"
@@ -365,8 +396,8 @@ async def admin_panel(m: Message):
 
 
 @router.message(Command("orders"))
-async def admin_orders(m: Message):
-    if not is_admin(m.from_user.id):
+async def admin_orders(m: Message, bot: Bot):
+    if not await is_admin(bot, m.from_user.id, m.chat.id):
         return
     rows = db.pending()
     if not rows:
@@ -377,7 +408,7 @@ async def admin_orders(m: Message):
 
 @router.message(Command("broadcast"))
 async def broadcast(m: Message, bot: Bot):
-    if not is_admin(m.from_user.id):
+    if not await is_admin(bot, m.from_user.id, m.chat.id):
         return
     text = (m.text or "").partition(" ")[2].strip()
     if not text:
@@ -408,7 +439,7 @@ async def refresh_admin_card(msg: Message, o):
 
 @router.callback_query(F.data.startswith("adm:"))
 async def admin_action(c: CallbackQuery, bot: Bot, state: FSMContext):
-    if not is_admin(c.from_user.id):
+    if not await is_admin(bot, c.from_user.id, c.message.chat.id):
         return await c.answer("Ruxsat yo'q", show_alert=True)
     _, act, oid = c.data.split(":")
     oid = int(oid)

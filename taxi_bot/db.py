@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS orders(
   to_addr TEXT, phone TEXT, comment TEXT, price INTEGER, status TEXT DEFAULT 'new',
   parcel_type TEXT, parcel_desc TEXT, receiver_name TEXT, receiver_phone TEXT,
   created INTEGER, driver TEXT, rating INTEGER);
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
 CREATE INDEX IF NOT EXISTS ix_orders_user ON orders(tg_id, id DESC);
 """
 
@@ -113,4 +114,17 @@ def update_order(oid, **f):
     sets = ",".join(f"{k}=?" for k in f)
     with closing(_conn()) as c:
         c.execute(f"UPDATE orders SET {sets} WHERE id=?", [*f.values(), oid])
+        c.commit()
+
+
+def get_setting(key, default=None):
+    with closing(_conn()) as c:
+        r = c.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        return r["value"] if r else default
+
+
+def set_setting(key, value):
+    with closing(_conn()) as c:
+        c.execute("INSERT INTO settings(key,value) VALUES(?,?) "
+                  "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, str(value)))
         c.commit()
