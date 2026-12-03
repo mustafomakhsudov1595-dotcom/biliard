@@ -1,0 +1,21 @@
+/* IMPRO MARKET design tokens — derived from official logo. 8px spacing system. */
+:root {
+  --im-graphite: #171923;      /* wordmark / primary text */
+  --im-white: #ffffff;
+  --im-violet: #6d5ce7;        /* accent */
+  --im-violet-deep: #3d1fd1;   /* logo gradient dark end */
+  --im-violet-soft: #ece9fc;   /* tints, backgrounds */
+  --im-surface: #f3f4f7;
+  --im-text-muted: #5f6577;    /* 5.9:1 on white */
+  --im-border: #e1e3ea;
+  --im-success: #1a7f4b; --im-warning: #b25e09; --im-danger: #c4262e;
+
+  --im-space-1: 8px; --im-space-2: 16px; --im-space-3: 24px; --im-space-4: 32px; --im-space-6: 48px; --im-space-8: 64px;
+  --im-radius-sm: 8px; --im-radius-md: 12px; --im-radius-lg: 16px; --im-radius-full: 999px;
+  --im-shadow-1: 0 1px 2px rgba(23,25,35,.06), 0 1px 3px rgba(23,25,35,.08);
+  --im-shadow-2: 0 4px 16px rgba(23,25,35,.10);
+  --im-font: "Manrope", "Inter", system-ui, sans-serif;
+  --im-ease: cubic-bezier(.2,.8,.2,1); --im-dur: 160ms;
+}
+/* Telegram Mini App: follow user's Telegram theme when present */
+:root[data-tg-theme="dark"] { --im-white:#12131a; --im-surface:#1b1d27; --im-graphite:#f3f4f7; --im-text-muted:#a3a8b8; --im-border:#2c2f3c; --im-violet-soft:#26224a; }
