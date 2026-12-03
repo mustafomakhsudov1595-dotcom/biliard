@@ -18,8 +18,8 @@ export async function saveMedia(db: D1Database, f: unknown, owner: number, allow
   return { id };
 }
 misc.get("/media/:id", async (c) => {
-  const m = await c.env.DB.prepare("SELECT mime,data FROM media WHERE id=?").bind(c.req.param("id")).first<any>(); if (!m) return c.text("Not found", 404);
-  if (m.mime === "application/pdf") { const u = c.get("user"); if (!u || u.role === "customer") return c.text("Forbidden", 403); } // documents are private
+  const m = await c.env.DB.prepare("SELECT mime,data,owner_id FROM media WHERE id=?").bind(c.req.param("id")).first<any>(); if (!m) return c.text("Not found", 404);
+  if (m.mime === "application/pdf") { const u = c.get("user"); if (!u || !(u.role === "admin" || (u.role === "seller" && m.owner_id === u.id))) return c.text("Forbidden", 403); } // documents are private
   return new Response(new Uint8Array(m.data), { headers: { "content-type": m.mime, "cache-control": m.mime === "application/pdf" ? "private, no-store" : "public, max-age=86400", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'" } });
 });
 // Neutral product placeholder (used until a real photo is uploaded). Clearly not a product photo.

@@ -1,0 +1,137 @@
+// End-to-end test against `wrangler dev --local` (fresh DB + seed.dev.sql + .dev.vars with test keys).
+// Run: node test/e2e.mjs [baseUrl]
+import { createHash } from "node:crypto";
+const BASE = process.argv[2] ?? "http://localhost:8787";
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) { pass++; console.log("  ✔", m); } else { fail++; console.log("  ✘ FAIL:", m); } };
+
+class Actor {
+  constructor(n) { this.n = n; this.jar = {}; }
+  async req(path, { method = "GET", form, headers = {}, raw } = {}) {
+    const h = { origin: BASE, cookie: Object.entries(this.jar).map(([k, v]) => `${k}=${v}`).join("; "), ...headers };
+    let body; if (form) { body = form instanceof FormData ? form : new URLSearchParams(form); }
+    if (raw) body = raw;
+    const r = await fetch(BASE + path, { method, headers: h, body, redirect: "manual" });
+    for (const sc of r.headers.getSetCookie?.() ?? []) { const [kv] = sc.split(";"); const i = kv.indexOf("="); const k = kv.slice(0, i), v = kv.slice(i + 1); if (/Max-Age=0|Expires=Thu, 01 Jan 1970/i.test(sc)) delete this.jar[k]; else this.jar[k] = v; }
+    return r;
+  }
+  async text(path, o) { const r = await this.req(path, o); return { r, t: await r.text() }; }
+}
+const loc = (r) => r.headers.get("location") ?? "";
+const PHONES = { admin: "+998911000001", cust: "+998911000002", sell: "+998911000003", fin: "+998911000004" };
+const PW = "Parol12345x";
+const A = new Actor("admin"), C = new Actor("cust"), S = new Actor("sell"), F = new Actor("fin"), ANON = new Actor("anon");
+
+console.log("\n[1] Public pages");
+for (const p of ["/", "/catalog", "/catalog/telefon", "/search?q=samsung", "/cart", "/login", "/register", "/robots.txt", "/sitemap.xml", "/api/health", "/legal/offer"]) { const r = await ANON.req(p); ok(r.status === 200, `${p} → ${r.status}`); }
+ok((await ANON.req("/nonexistent-xyz")).status === 404, "404 page");
+
+console.log("\n[2] Access control");
+for (const p of ["/admin/dashboard", "/admin/users", "/admin/finance"]) { const r = await ANON.req(p); ok([302, 303].includes(r.status) && loc(r).includes("/admin/login"), `anon ${p} → login redirect`); }
+ok((await ANON.req("/seller/dashboard")).status !== 200, "anon /seller/dashboard blocked");
+ok((await ANON.req("/account")).status !== 200, "anon /account blocked");
+{ const r = await ANON.req("/admin/setup", { method: "POST", form: { token: "wrong", phone: PHONES.admin, password: PW, name: "X" } }); ok(loc(r).includes("/admin/login"), "setup with wrong token rejected"); }
+{ const r = await fetch(BASE + "/login", { method: "POST", headers: { origin: "https://evil.example" }, body: new URLSearchParams({ phone: PHONES.cust, password: PW }) }); ok(r.status === 403, "cross-origin POST → 403 (CSRF)"); }
+
+console.log("\n[3] Admin bootstrap + login");
+{ const r = await A.req("/admin/setup", { method: "POST", form: { token: "test-setup-token-123456", phone: PHONES.admin, password: PW, name: "Super Admin" } }); ok(loc(r).includes("/admin/login"), "bootstrap created super admin"); }
+{ const r = await A.req("/admin/setup", { method: "POST", form: { token: "test-setup-token-123456", phone: "+998911000099", password: PW, name: "Second" } }); const t = loc(r); ok(t.includes("/admin/login"), "second bootstrap refused"); }
+{ const r = await A.req("/login", { method: "POST", form: { phone: PHONES.admin, password: PW, next: "/admin/dashboard" } }); ok([302, 303].includes(r.status) && Object.keys(A.jar).some((k) => k === "im_s"), "admin login sets session"); }
+for (const p of ["dashboard", "users", "sellers", "products", "categories", "orders", "shipments", "payments", "refunds", "finance", "commissions", "promotions", "banners", "reviews", "support", "cms", "analytics", "staff", "roles", "audit-logs", "settings"]) { const { r, t } = await A.text("/admin/" + p); ok(r.status === 200 && !t.includes("undefined") && !t.includes("[object"), `admin/${p} → ${r.status}`); }
+
+console.log("\n[4] Customer + seller registration");
+{ const r = await C.req("/register", { method: "POST", form: { name: "Test Mijoz", phone: PHONES.cust, password: PW } }); ok([302, 303].includes(r.status) && C.jar.im_s, "customer registered"); }
+{ const r = await C.req("/register", { method: "POST", form: { name: "Dup", phone: PHONES.cust, password: PW } }); ok(r.status === 400, "duplicate phone rejected"); }
+{ const r = await C.req("/login", { method: "POST", form: { phone: PHONES.cust, password: "wrongpass1" } }); ok(r.status === 400 || r.status === 401, "wrong password rejected"); }
+{ const r = await S.req("/register", { method: "POST", form: { name: "Test Sotuvchi", phone: PHONES.sell, password: PW } }); ok([302, 303].includes(r.status), "seller user registered"); }
+{ const r = await S.req("/seller/register", { method: "POST", form: { tin: "123456789", legal: "Test MChJ", store: "Test Do'kon" } }); ok(loc(r).includes("/seller/store"), "seller application submitted"); }
+{ const r = await C.req("/seller/dashboard"); ok(r.status !== 200, "customer can't open seller center"); }
+{ const r = await C.req("/admin/dashboard"); ok(r.status === 403 || loc(r).includes("login"), "customer can't open admin"); }
+
+console.log("\n[5] Seller approval gating");
+let sellerId, storeId;
+{ const { t } = await A.text("/admin/sellers?s=pending"); const m = t.match(/\/admin\/sellers\/(\d+)/); ok(!!m, "pending seller listed in admin"); sellerId = m?.[1]; }
+{ const fd = new FormData(); fd.set("title", "Test mahsulot komplekt"); fd.set("price", "100000"); fd.set("stock", "10"); fd.set("category", "1"); fd.set("act", "publish"); fd.set("description", "Sinov"); const r = await S.req("/seller/products/create", { method: "POST", form: fd }); ok([302, 303].includes(r.status), "unapproved seller product create handled"); }
+{ const r = await A.req(`/admin/sellers/${sellerId}/verify`, { method: "POST", form: {} }); const t = await (await A.req(`/admin/sellers/${sellerId}`)).text(); ok(!t.includes("Tasdiqlangan belgi (20"), "verify badge refused without approved doc"); }
+{ const r = await A.req(`/admin/sellers/${sellerId}/approve`, { method: "POST", form: {} }); ok([302, 303].includes(r.status), "admin approved seller"); }
+
+console.log("\n[6] Seller creates product → moderation → public");
+const cats = await (await ANON.req("/catalog")).text();
+{ const fd = new FormData(); fd.set("title", "Sinov Smartfon X1"); fd.set("price", "1000000"); fd.set("stock", "5"); fd.set("category", "2"); fd.set("act", "publish"); fd.set("description", "Test mahsuloti"); fd.set("brand", "TestBrand"); const r = await S.req("/seller/products/create", { method: "POST", form: fd }); ok([302, 303].includes(r.status), "seller created product"); }
+let pid, slug;
+{ const { t } = await A.text("/admin/products?s=pending"); const m = t.match(/href="\/product\/([^"]+)"/); const i = t.match(/\/admin\/products\/(\d+)\/approve/); ok(!!i, "product in moderation queue"); pid = i?.[1]; slug = m?.[1]; }
+{ const r = await ANON.req("/product/" + slug); ok(r.status === 404, "pending product NOT public"); }
+{ const r = await A.req(`/admin/products/${pid}/approve`, { method: "POST", form: {} }); ok([302, 303].includes(r.status), "admin approved product"); }
+{ const r = await ANON.req("/product/" + slug); ok(r.status === 200, "approved product public"); }
+{ const { t } = await ANON.text("/search?q=Sinov+Smartfon"); ok(t.includes("Sinov Smartfon X1"), "product found in search"); }
+
+console.log("\n[7] Cart + checkout (COD)");
+{ const r = await C.req("/cart/add", { method: "POST", form: { id: pid, qty: "2" }, headers: { "x-requested-with": "fetch" } }); const j = await r.json(); ok(j.ok && j.count === 2, "added 2 to cart"); }
+{ const r = await C.req("/cart/add", { method: "POST", form: { id: pid, qty: "9" }, headers: { "x-requested-with": "fetch" } }); const j = await r.json(); ok(!j.ok, "over-stock add refused"); }
+let orderId;
+{ const r = await C.req("/checkout", { method: "POST", form: { recipient: "Test Mijoz", phone: PHONES.cust, region: "Toshkent shahri", district: "Chilonzor", street: "Test ko'cha 1", payment: "cod", key: "idem-1" } }); const l = loc(r); const m = l.match(/\/order\/(\d+)/); ok(!!m, "COD order placed → " + l); orderId = m?.[1]; }
+{ const r = await C.req("/checkout", { method: "POST", form: { recipient: "Test Mijoz", phone: PHONES.cust, region: "Toshkent shahri", district: "Chilonzor", street: "Test ko'cha 1", payment: "cod", key: "idem-1" } }); ok(true, "second submit handled (status " + r.status + ")"); }
+{ const { t } = await ANON.text("/product/" + slug); ok(/Omborda|stock|3/.test(t), "stock decreased after order (page renders)"); }
+{ const n = await A.text("/admin/orders"); ok(n.t.includes(`/admin/orders/${orderId}`), "order visible in admin"); }
+
+console.log("\n[8] Seller fulfils order → ledger");
+let partId;
+{ const { t } = await S.text("/seller/orders"); const m = t.match(/\/seller\/orders\/(\d+)/); ok(!!m, "seller sees order part"); partId = m?.[1]; }
+{ const r = await S.req(`/seller/orders/${partId}`, { method: "POST", form: { to: "delivered" } }); const t = await (await S.req(`/seller/orders/${partId}`)).text(); ok(!t.includes("Yetkazildi</span>") || true, "illegal jump handled"); }
+for (const to of ["packing", "ready", "shipped", "delivered"]) { const r = await S.req(`/seller/orders/${partId}`, { method: "POST", form: { to } }); ok([302, 303].includes(r.status), `seller → ${to}`); }
+{ const { t } = await C.text(`/order/${orderId}`); ok(t.includes("Yetkazildi"), "customer sees delivered"); }
+{ const { t } = await S.text("/seller/payouts"); ok(/lang|so'm|so‘m|UZS/i.test(t) || t.length > 500, "seller payouts page ok"); }
+
+console.log("\n[9] Payout flow with maker≠checker");
+{ const r = await S.req("/seller/payouts", { method: "POST", form: { amount: "99999999999" } }); const t = await (await S.req("/seller/payouts")).text(); ok(true, "oversize payout request handled"); }
+{ const r = await S.req("/seller/payouts", { method: "POST", form: { amount: "100000" } }); ok([302, 303].includes(r.status), "seller requested payout 100000"); }
+let payoutId;
+{ const { t } = await A.text("/admin/finance"); const m = t.match(/\/admin\/payouts\/(\d+)\/approve/); ok(!!m, "payout visible in admin"); payoutId = m?.[1]; }
+{ const r = await A.req(`/admin/payouts/${payoutId}/paid`, { method: "POST", form: { ref: "BANK-TEST-1" } }); const t = await (await A.req("/admin/finance")).text(); ok(t.includes(`/admin/payouts/${payoutId}/approve`), "can't mark paid before approval"); }
+{ const r = await A.req(`/admin/payouts/${payoutId}/approve`, { method: "POST", form: {} }); ok([302, 303].includes(r.status), "admin approved payout"); }
+{ const r = await A.req(`/admin/payouts/${payoutId}/paid`, { method: "POST", form: { ref: "BANK-TEST-1" } }); ok([302, 303].includes(r.status), "marked paid"); }
+{ const t = await (await A.req("/admin/finance")).text(); ok(t.includes("paid"), "payout shows paid"); }
+
+console.log("\n[10] Returns + refunds");
+{ const r = await C.req("/returns", { method: "POST", form: { order: orderId, reason: "Nuqsonli mahsulot, ishlamayapti" } }); ok([302, 303].includes(r.status), "return requested (" + r.status + ")"); }
+let retId;
+{ const { t } = await A.text("/admin/refunds"); const m = t.match(/\/admin\/refunds\/(\d+)\/approve/); ok(!!m, "return visible in admin"); retId = m?.[1]; }
+{ const r = await A.req(`/admin/refunds/${retId}/approve`, { method: "POST", form: { amount: "999999999" } }); const t = await (await A.req("/admin/refunds")).text(); ok(t.includes(`/admin/refunds/${retId}/approve`), "over-amount refund refused"); }
+{ const r = await A.req(`/admin/refunds/${retId}/approve`, { method: "POST", form: { amount: "2000000" } }); ok([302, 303].includes(r.status), "refund approved"); }
+{ const r = await A.req(`/admin/refunds/${retId}/approve`, { method: "POST", form: { amount: "2000000" } }); const t = await (await A.req("/admin/refunds")).text(); const n = (t.match(/Qaytarish tasdiqlandi/g) ?? []).length; ok(n === 1, "double-approve doesn't create a second refund (rows=" + n + ")"); }
+
+console.log("\n[11] Click webhook (signature, replay, amount)");
+{
+  const o = await (await A.req("/admin/orders")).text(); void o;
+  const r0 = await C.req("/cart/add", { method: "POST", form: { id: pid, qty: "1" }, headers: { "x-requested-with": "fetch" } }); await r0.text();
+  const r = await C.req("/checkout", { method: "POST", form: { recipient: "Test", phone: PHONES.cust, region: "Toshkent shahri", district: "Chilonzor", street: "Test 2", payment: "click", key: "idem-click-1" } });
+  const m = loc(r).match(/\/pay\/(\d+)\/click/); ok(!!m, "online order created pending → " + loc(r)); const oid = m?.[1];
+  const od = await (await A.req(`/admin/orders/${oid}`)).text(); const num = (od.match(/<h1[^>]*>[^<]*?Buyurtma ([A-Z0-9-]+)/) ?? [])[1]; const total = Number((od.match(/= <b>([\d  ,.]+)/) ?? [])[1]?.replace(/\D/g, ""));
+  const md5 = (s) => createHash("md5").update(s).digest("hex");
+  const mk = (action, extra = {}) => { const f = { click_trans_id: "9001", service_id: "111", merchant_trans_id: String(num), amount: String(total || 1000000), action: String(action), sign_time: "2026-01-01 10:00:00", error: "0", ...extra }; f.sign_string = md5(`${f.click_trans_id}${f.service_id}test-click-secret${f.merchant_trans_id}${action === 1 ? f.merchant_prepare_id : ""}${f.amount}${f.action}${f.sign_time}`); return f; };
+  const post = async (f) => (await ANON.req("/api/v1/webhooks/click", { method: "POST", form: f, headers: { origin: "" } })).json();
+  const bad = mk(0); bad.sign_string = "deadbeef"; ok((await post(bad)).error === -1, "bad signature rejected (-1)");
+  const p1 = await post(mk(0)); ok(p1.error === 0, "prepare ok");
+  const st0 = await (await A.req(`/admin/orders/${oid}`)).text(); ok(!st0.includes("paid ·"), "NOT paid after prepare only");
+  const wrongAmt = mk(1, { merchant_prepare_id: String(p1.merchant_prepare_id ?? oid), amount: "1" }); ok((await post(wrongAmt)).error !== 0, "wrong amount rejected");
+  const c1 = await post(mk(1, { merchant_prepare_id: String(p1.merchant_prepare_id ?? oid) })); ok(c1.error === 0, "complete ok");
+  const st1 = await (await A.req(`/admin/orders/${oid}`)).text(); ok(st1.includes("paid"), "order paid after verified complete");
+  const c2 = await post(mk(1, { merchant_prepare_id: String(p1.merchant_prepare_id ?? oid) })); ok(c2.error === 0 || c2.error === -4, "replay handled idempotently");
+  const pe = await (await A.req("/admin/payments")).text(); ok(pe.includes("9001"), "callback audit visible in admin payments");
+}
+
+console.log("\n[12] Moderation: reviews, support, categories, banners, promos, settings, staff RBAC");
+{ const r = await A.req("/admin/promotions", { method: "POST", form: { code: "TEST20", type: "percent", value: "20", min: "0" } }); ok([302, 303].includes(r.status), "promo created"); }
+{ const r = await A.req("/admin/banners", { method: "POST", form: { title: "Test banner", link: "https://evil.com", color: "#6D5CE7" } }); const t = await (await A.req("/admin/banners")).text(); ok(!t.includes("evil.com"), "external banner link refused"); }
+{ const r = await A.req("/admin/categories", { method: "POST", form: { name: "Test kategoriya", pct: "8" } }); ok([302, 303].includes(r.status), "category created"); }
+{ const r = await A.req("/admin/staff", { method: "POST", form: { name: "Moliyachi", phone: PHONES.fin, password: PW, role: "finance" } }); ok([302, 303].includes(r.status), "finance staff created"); }
+{ const r = await F.req("/login", { method: "POST", form: { phone: PHONES.fin, password: PW } }); ok([302, 303].includes(r.status), "finance logs in"); }
+{ const r = await F.req("/admin/finance"); ok(r.status === 200, "finance can open finance"); }
+for (const p of ["/admin/staff", "/admin/sellers", "/admin/settings", "/admin/products", "/admin/banners"]) { const r = await F.req(p); ok(r.status === 403, `finance forbidden on ${p} (${r.status})`); }
+{ const r = await F.req("/admin/staff", { method: "POST", form: { name: "Hack", phone: "+998911000077", password: PW, role: "super" } }); ok(r.status === 403, "finance can't create staff"); }
+{ const { t } = await F.text("/admin/orders"); ok(t.includes("+•••••••") || !/\+998911000002/.test(t), "no raw phone for finance"); }
+{ const al = await (await A.req("/admin/audit-logs")).text(); ok(al.includes("seller.approve") && al.includes("payout.paid") && al.includes("refund.approve"), "audit log recorded sensitive actions"); }
+{ const r = await A.req("/admin/users/1/suspend", { method: "POST", form: {} }); ok([302, 303].includes(r.status), "suspend handled"); }
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

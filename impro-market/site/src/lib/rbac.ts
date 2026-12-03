@@ -1,10 +1,10 @@
 // Staff permissions. Server-side only; UI merely hides links.
 export const ADMIN_ROLES: Record<string, string[]> = {
   super: ["*"],
-  finance: ["finance", "payments", "refunds", "commissions", "payouts", "analytics", "orders:view"],
-  operations: ["sellers", "products", "categories", "orders", "orders:view", "shipments", "users:view", "analytics", "support", "disputes"],
+  finance: ["finance", "payments", "refunds", "commissions", "payouts", "analytics", "orders:view", "audit"],
+  operations: ["sellers", "products", "categories", "orders", "orders:view", "shipments", "users:view", "users", "analytics", "support", "disputes"],
   moderator: ["products", "reviews"],
-  support: ["support", "disputes", "orders:view", "users:view", "reviews", "refunds:request"],
+  support: ["support", "disputes", "orders:view", "users:view", "pii", "reviews", "refunds:request"],
   marketing: ["promotions", "banners", "cms", "analytics"],
   logistics: ["shipments", "orders:view", "orders"],
 };

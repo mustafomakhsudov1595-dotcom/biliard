@@ -59,6 +59,7 @@ authRoutes.post("/admin/setup", async (c) => {
   const b = await c.req.parseBody(); const phone = normPhone(fval(b, "phone")); const pw = fval(b, "password");
   if (has || !c.env.SETUP_TOKEN || fval(b, "token") !== c.env.SETUP_TOKEN) return go(c, "/admin/login", "err", "Ruxsat yo'q");
   if (!validPhone(phone) || pw.length < 10) return go(c, "/admin/setup", "err", "Telefon yoki parol noto'g'ri");
+  if (await c.env.DB.prepare("SELECT 1 x FROM users WHERE phone=?").bind(phone).first()) return go(c, "/admin/setup", "err", "Bu telefon raqam band");
   const r = await c.env.DB.prepare("INSERT INTO users(phone,name,password_hash,role,admin_role) VALUES(?,?,?, 'admin','super')").bind(phone, fval(b, "name"), await hashPassword(pw)).run();
   await audit(c.env.DB, r.meta.last_row_id as number, "admin.bootstrap", "user", r.meta.last_row_id as number);
   return go(c, "/admin/login", "ok", "Super Admin yaratildi. Endi kiring.");
