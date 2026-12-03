@@ -19,6 +19,10 @@ app.use("*", async (c, next) => {
   c.header("x-content-type-options", "nosniff"); c.header("referrer-policy", "strict-origin-when-cross-origin"); c.header("x-frame-options", "SAMEORIGIN");
 });
 app.route("/", misc); app.route("/", authRoutes); app.route("/", seller); app.route("/", admin); app.route("/", shop);
+app.get("/api/me", async (c) => {
+  const u = c.get("user"); const [cr, fr] = await Promise.all([c.env.DB.prepare("SELECT COALESCE(SUM(qty),0) n FROM cart_items WHERE cart=?").bind(c.get("cart")).first<{ n: number }>(), u ? c.env.DB.prepare("SELECT COUNT(*) n FROM favorites WHERE user_id=?").bind(u.id).first<{ n: number }>() : Promise.resolve({ n: 0 })]);
+  c.header("cache-control", "private, no-store"); return c.json({ cart: cr?.n ?? 0, fav: fr?.n ?? 0, user: u ? { name: u.name, role: u.role } : null });
+});
 app.get("/api/health", async (c) => c.json({ ok: true, db: !!(await c.env.DB.prepare("SELECT 1 x").first()), payments: { click: !!c.env.CLICK_SECRET_KEY, payme: !!c.env.PAYME_KEY }, bot: !!c.env.BOT_TOKEN }));
 // Telegram: bot opens the website (web_app button). Optional login via signed initData.
 app.post("/api/auth/telegram", async (c) => { const { initData } = await c.req.json().catch(() => ({} as any)); const u = c.env.BOT_TOKEN ? await verifyInitData(initData, c.env.BOT_TOKEN) : null; return u ? c.json({ ok: true, user: { id: u.id, first_name: u.first_name } }) : c.json({ error: "invalid_init_data" }, 401); });

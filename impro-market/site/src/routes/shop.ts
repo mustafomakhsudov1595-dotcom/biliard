@@ -28,9 +28,12 @@ async function list(db: D1Database, f: Q) {
   const where = w.length ? " AND " + w.join(" AND ") : "";
   const order = { price_asc: "p.price ASC", price_desc: "p.price DESC", new: "p.created_at DESC,p.id DESC", rating: "p.rating_avg DESC,p.rating_count DESC", popular: "p.sold_count DESC,p.rating_count DESC" }[f.sort ?? ""] ?? "p.sold_count DESC,p.id DESC";
   const page = Math.max(1, f.page ?? 1);
-  const total = (await db.prepare(`SELECT COUNT(*) n FROM (${PRODUCT_SQL}${where})`).bind(...a).first<{ n: number }>())!.n;
-  const items = (await db.prepare(`${PRODUCT_SQL}${where} ORDER BY ${order} LIMIT ${PAGE} OFFSET ${(page - 1) * PAGE}`).bind(...a).all()).results;
-  const brands = (await db.prepare(`SELECT DISTINCT brand FROM (${PRODUCT_SQL}${where.replace(/ AND p\.brand=\?/, "")}) WHERE brand IS NOT NULL ORDER BY brand`).bind(...(f.brand ? a.filter((x) => x !== f.brand) : a)).all<{ brand: string }>()).results.map((r) => r.brand);
+  const [tr, ir, br] = await Promise.all([
+    db.prepare(`SELECT COUNT(*) n FROM (${PRODUCT_SQL}${where})`).bind(...a).first<{ n: number }>(),
+    db.prepare(`${PRODUCT_SQL}${where} ORDER BY ${order} LIMIT ${PAGE} OFFSET ${(page - 1) * PAGE}`).bind(...a).all(),
+    db.prepare(`SELECT DISTINCT brand FROM (${PRODUCT_SQL}${where.replace(/ AND p\.brand=\?/, "")}) WHERE brand IS NOT NULL ORDER BY brand`).bind(...(f.brand ? a.filter((x) => x !== f.brand) : a)).all<{ brand: string }>(),
+  ]);
+  const total = tr!.n; const items = ir.results; const brands = br.results.map((r) => r.brand);
   return { items, total, brands, pages: Math.max(1, Math.ceil(total / PAGE)), page };
 }
 function filtersUI(url: URL, brands: string[], base: string, withQ = false, total = 0) {
@@ -49,25 +52,27 @@ const pager = (url: URL, page: number, pages: number) => { if (pages <= 1) retur
 const readF = (url: URL): Q => { const p = url.searchParams; return { brand: p.get("brand") || undefined, min: int(p.get("min")) || undefined, max: int(p.get("max")) || undefined, rating: int(p.get("rating")) || undefined, sort: p.get("sort") || undefined, page: int(p.get("page"), 1) }; };
 
 // ───────── Home ─────────
+const MEMO = new Map<string, { at: number; v: any }>();
+async function memo<T>(k: string, ttl: number, f: () => Promise<T>): Promise<T> { const m = MEMO.get(k); if (m && Date.now() - m.at < ttl) return m.v; const v = await f(); MEMO.set(k, { at: Date.now(), v }); return v; }
 shop.get("/", async (c) => {
   const db = c.env.DB; const lang = c.get("lang"); const favs = await favSet(c);
   const sec = async (order: string, extra = "", n = 10) => (await db.prepare(`${PRODUCT_SQL}${extra} ORDER BY ${order} LIMIT ${n}`).all()).results;
-  const [banners, cats, best, rec, fresh, deals, stores] = await Promise.all([
+  const [banners, cats, best, rec, fresh, deals, stores] = await memo("home", 30000, () => Promise.all([
     db.prepare("SELECT * FROM banners WHERE active=1 ORDER BY sort,id LIMIT 3").all<any>(), topCats(db),
     sec("p.sold_count DESC,p.id DESC"), sec("p.rating_avg DESC,p.rating_count DESC,p.id DESC"), sec("p.created_at DESC,p.id DESC"), sec("(p.old_price-p.price)*1.0/p.old_price DESC", " AND p.old_price>p.price"),
     db.prepare("SELECT s.slug,s.name,s.description,sl.verified_at,(SELECT COUNT(*) FROM products WHERE store_id=s.id AND status='active') n FROM stores s JOIN sellers sl ON sl.id=s.seller_id WHERE sl.status='approved' ORDER BY (sl.verified_at IS NOT NULL) DESC,n DESC LIMIT 6").all<any>(),
-  ]);
+  ]));
   const seen = new Set<number>(); const pick = (items: any[], n = 10) => { const o: any[] = []; for (const x of items as any[]) { if (!seen.has(x.id)) { seen.add(x.id); o.push(x); } if (o.length >= n) break; } return o; };
   const dealsP = pick(deals), bestP = pick(best), freshP = pick(fresh), recP = pick(rec);
-  const sect = (t: string, items: any[], href: string) => items.length ? h`<section class="sec"><div class="sec-h"><h2>${t}</h2><a href="${href}">Hammasi →</a></div>${rail(items, favs, lang)}</section>` : "";
+  const sect = (t: string, items: any[], href: string, cls = "") => items.length ? h`<section class="sec ${cls}"><div class="sec-h"><h2>${t}</h2><a href="${href}">Hammasi →</a></div>${rail(items, favs, lang)}</section>` : "";
   const any = best.length > 0; const nm = (k: any) => (lang === "ru" && k.name_ru) || (lang === "en" && k.name_en) || k.name_uz;
   const svg = (d: string) => raw(`<svg class="ico" viewBox="0 0 24 24">${d}</svg>`);
   return render(c, { title: "IMPRO MARKET — Sizning tanlovingiz. Bizning imkoniyatimiz.", active: "home",
     desc: "IMPRO MARKET: O'zbekistondagi ishonchli marketplace. Tekshirilgan sotuvchilar, qulay narxlar, butun respublika bo'ylab yetkazib berish.",
     ld: [{ "@context": "https://schema.org", "@type": "WebSite", name: "IMPRO MARKET", url: new URL(c.req.url).origin, potentialAction: { "@type": "SearchAction", target: new URL(c.req.url).origin + "/search?q={q}", "query-input": "required name=q" } }],
-    body: h`<section class="hero" aria-label="Aksiyalar">${banners.results.length ? banners.results.map((b) => h`<div class="b" style="background:linear-gradient(135deg,${b.color} 0%,#171923 175%)"><h2>${b.title}</h2><p>${b.subtitle ?? ""}</p>${b.link ? h`<a class="btn" href="${b.link}">Ko'rish</a>` : ""}</div>`) : h`<div class="b" style="background:linear-gradient(135deg,#6D5CE7,#171923 175%)"><h2>IMPRO MARKET</h2><p>Sizning tanlovingiz. Bizning imkoniyatimiz.</p><a class="btn" href="/catalog">Katalogga o'tish</a></div>`}</section>
+    body: h`<section class="hero" id="hero" aria-label="Aksiyalar">${banners.results.length ? banners.results.map((b, i) => h`<div class="b" style="--c:${b.color}"><div class="bt"><h2>${b.title}</h2><p>${b.subtitle ?? ""}</p>${b.link ? h`<a class="btn" href="${b.link}">Ko'rish →</a>` : ""}</div>${b.image ? h`<div class="bi"><img src="${b.image}" alt="" width="240" height="240" ${i === 0 ? raw('fetchpriority="high"') : raw('loading="lazy"')}></div>` : ""}</div>`) : h`<div class="b" style="--c:#6D5CE7"><div class="bt"><h2>IMPRO MARKET</h2><p>Sizning tanlovingiz. Bizning imkoniyatimiz.</p><a class="btn" href="/catalog">Katalogga o'tish →</a></div></div>`}</section>
     <nav class="cstrip" aria-label="Kategoriyalar">${cats.map((k: any) => h`<a class="cst" href="/catalog/${k.slug}"><i>${catIcon(k.slug, 26)}</i><span>${nm(k)}</span></a>`)}</nav>
-    ${any ? h`${sect("Chegirmadagi mahsulotlar", dealsP, "/catalog?sort=price_asc")}${sect("Eng ko'p sotilayotganlar", bestP, "/catalog?sort=popular")}${sect("Yangi mahsulotlar", freshP, "/catalog?sort=new")}${sect("Siz uchun tavsiya", recP, "/catalog?sort=rating")}` : emptyBox("🛒", "Hozircha mahsulotlar yo'q", "Birinchi sotuvchilar mahsulot qo'shishi bilan bu yerda paydo bo'ladi.", "/seller/register", "Sotuvchi bo'lish")}
+    ${any ? h`${sect("🔥 Chegirmadagi mahsulotlar", dealsP, "/catalog?sort=price_asc", "deal")}${sect("Eng ko'p sotilayotganlar", bestP, "/catalog?sort=popular")}${sect("Yangi mahsulotlar", freshP, "/catalog?sort=new")}${sect("Siz uchun tavsiya", recP, "/catalog?sort=rating")}` : emptyBox("🛒", "Hozircha mahsulotlar yo'q", "Birinchi sotuvchilar mahsulot qo'shishi bilan bu yerda paydo bo'ladi.", "/seller/register", "Sotuvchi bo'lish")}
     ${stores.results.length ? h`<section class="sec"><div class="sec-h"><h2>Do'konlar</h2></div><div class="stores">${stores.results.map((st) => h`<a class="st" href="/store/${st.slug}"><span class="av">${(st.name ?? "?").slice(0, 1).toUpperCase()}</span><div class="grow"><b>${st.name}</b><div class="sm muted">${st.n} ta mahsulot</div>${st.verified_at ? h`<span class="verified">✔ Tasdiqlangan</span>` : h`<span class="sm muted">Tekshiruv jarayonida</span>`}</div></a>`)}</div></section>` : ""}
     <section class="sec"><div class="trust"><div class="card"><span class="ic">${svg('<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/>')}</span><div><h3>Butun respublika bo'ylab</h3><p class="sm muted" style="margin:0">Yetkazib berish narxi viloyat bo'yicha savatda aniq hisoblanadi.</p></div></div><div class="card"><span class="ic">${svg('<path d="M12 3l8 3v6c0 4.500-3.200 8-8 9-4.800-1-8-4.500-8-9V6z"/><path d="m9 12 2 2 4-4"/>')}</span><div><h3>Ishonchli sotuvchilar</h3><p class="sm muted" style="margin:0">«Tasdiqlangan» belgisi faqat hujjatlari admin tomonidan tekshirilgan do'konlarga beriladi.</p></div></div><div class="card"><span class="ic">${svg('<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>')}</span><div><h3>Qaytarish</h3><p class="sm muted" style="margin:0">Yetkazilgan buyurtma uchun 14 kun ichida qaytarish so'rovi yuborish mumkin.</p></div></div></div></section>` });
 });

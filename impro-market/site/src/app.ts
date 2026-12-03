@@ -24,19 +24,24 @@ export async function context(c: C) {
   const lc = getCookie(c, "lang"); const lang = ["uz", "ru", "en"].includes(lc ?? "") ? lc! : user?.lang && ["uz","ru","en"].includes(user.lang) ? user.lang : "uz";
   c.set("user", user); c.set("cart", cart); c.set("lang", lang);
 }
+let demoCache: { at: number; v: boolean } | null = null;
+async function demoOn(db: D1Database) {
+  if (demoCache && Date.now() - demoCache.at < 60000) return demoCache.v;
+  const r = await db.prepare("SELECT v FROM settings WHERE k='demo_banner'").first<{ v: string }>(); demoCache = { at: Date.now(), v: r?.v === "1" }; return demoCache.v;
+}
+export const bustDemo = () => { demoCache = null; };
+const PUBLIC_CACHEABLE = /^\/(catalog|product\/|store\/|legal\/|credits)|^\/$/;
 export async function render(c: C, p: Page, status: 200 | 400 | 403 | 404 | 500 = 200) {
   const db = c.env.DB; const u = c.get("user");
-  const [all, cc, fc, demo] = await Promise.all([
-    allCats(db),
-    db.prepare("SELECT COALESCE(SUM(qty),0) n FROM cart_items WHERE cart=?").bind(c.get("cart")).first<{ n: number }>(),
-    u ? db.prepare("SELECT COUNT(*) n FROM favorites WHERE user_id=?").bind(u.id).first<{ n: number }>() : Promise.resolve({ n: 0 }),
-    db.prepare("SELECT v FROM settings WHERE k='demo_banner'").first<{ v: string }>(),
-  ]);
+  // Cart/favourite counters are hydrated by JS (/api/me) so no per-page DB queries are needed here.
+  const [all, demo] = await Promise.all([allCats(db), demoOn(db)]);
+  const cc = { n: 0 }; const fc = { n: 0 };
   let flash: Ctx["flash"] = null; const f = getCookie(c, "im_f");
   if (f) { try { const [t, ...m] = decodeURIComponent(f).split("|"); flash = { t, m: m.join("|") }; } catch {} deleteCookie(c, "im_f", { path: "/" }); }
   const url = new URL(c.req.url);
-  const x: Ctx = { v: { user: u, cart: c.get("cart"), lang: c.get("lang") }, path: url.pathname + (url.search.length < 80 ? "" : ""), origin: url.origin, cats: all.filter((c: any) => !c.parent_id) as any, subs: all.filter((c: any) => c.parent_id) as any, cartCount: cc?.n ?? 0, favCount: fc?.n ?? 0, demo: demo?.v === "1", flash };
-  c.header("cache-control", "private, no-store");
+  const x: Ctx = { v: { user: u, cart: c.get("cart"), lang: c.get("lang") }, path: url.pathname + (url.search.length < 80 ? "" : ""), origin: url.origin, cats: all.filter((c: any) => !c.parent_id) as any, subs: all.filter((c: any) => c.parent_id) as any, cartCount: cc.n, favCount: fc.n, demo, flash };
+  const cacheable = status === 200 && c.req.method === "GET" && !u && !flash && PUBLIC_CACHEABLE.test(new URL(c.req.url).pathname);
+  c.header("cache-control", cacheable ? "private, max-age=20" : "private, no-store"); if (cacheable) c.header("vary", "cookie");
   return c.html(layout(x, p), status);
 }
 export function go(c: C, to: string, type?: "ok" | "err" | "info", msg?: string) {

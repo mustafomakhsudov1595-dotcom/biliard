@@ -37,7 +37,7 @@ function workLayout(x: Ctx, p: Page): string {
   const logo = raw(LOGO.s.replace(/#171923/g, "#ffffff"));
   return "<!doctype html>" + h`<html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow">
 <title>${p.title.includes("IMPRO") ? p.title : p.title + " — IMPRO MARKET"}</title><meta name="theme-color" content="#171923"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="/app.css?v=3"></head>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript><link rel="stylesheet" href="/app.css?v=3"></head>
 <body class="work"><header class="wtop"><div class="wi"><a href="${admin ? "/admin/dashboard" : "/seller/dashboard"}" class="wlogo" aria-label="IMPRO MARKET">${logo}</a><span class="wbadge">${label}</span><span class="grow"></span>
 ${u && (u.role === "admin" || u.role === "seller") ? h`<a class="wl" href="/" target="_blank" rel="noopener">Saytni ko'rish ↗</a><span class="wu">${e((u.name || "Foydalanuvchi").split(" ")[0])}${u.admin_role ? h` · ${ROLE_LABELS[u.admin_role] ?? u.admin_role}` : ""}</span><form method="post" action="/logout" style="margin:0"><button class="wout">Chiqish</button></form>` : h`<a class="wl" href="/">← Saytga qaytish</a>`}</div></header>
 <main class="wmain" id="main">${x.flash ? h`<div class="alert ${x.flash.t}" role="status">${x.flash.m}</div>` : ""}${p.body}</main>
@@ -50,13 +50,13 @@ export function layout(x: Ctx, p: Page): string {
   const isStaff = u && (u.role === "admin" || u.role === "seller");
   const canon = p.canonical ?? x.origin + x.path;
   const desc = p.desc ?? "IMPRO MARKET — O'zbekistondagi ko'p sotuvchili marketplace. Elektronika, kiyim, uy-ro'zg'or va boshqalar.";
-  const nav = (href: string, label: string, icon: Raw, key: string, badge = 0) => h`<a href="${href}" class="${p.active === key ? "on" : ""}">${icon}${badge ? h`<span class="badge">${badge}</span>` : ""}<span>${label}</span></a>`;
+  const nav = (href: string, label: string, icon: Raw, key: string, badge = 0) => h`<a href="${href}" class="${p.active === key ? "on" : ""}">${icon}${key === "cart" ? h`<span class="badge hidden" data-cartc>0</span>` : ""}<span>${label}</span></a>`;
   return "<!doctype html>" + h`<html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${p.title}${p.title.includes("IMPRO") ? "" : " — IMPRO MARKET"}</title><meta name="description" content="${desc}">
 <link rel="canonical" href="${canon}">${p.noindex ? raw('<meta name="robots" content="noindex">') : ""}
 <meta property="og:title" content="${p.title}"><meta property="og:description" content="${desc}"><meta property="og:type" content="website"><meta property="og:site_name" content="IMPRO MARKET"><meta property="og:url" content="${canon}"><meta property="og:image" content="${p.image ? (p.image.startsWith("http") ? p.image : x.origin + p.image) : x.origin + "/logo.png"}">
 <meta name="theme-color" content="#6D5CE7"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
 <link rel="stylesheet" href="/app.css?v=3">${(p.ld ?? []).map((j) => raw(`<script type="application/ld+json">${JSON.stringify(j).replace(/</g, "\\u003c")}</script>`))}</head><body>
 <div class="announce">${T("announce")} · <b>${T("tagline")}</b></div>
 <header class="top"><div class="wrap"><div class="hd">
@@ -66,8 +66,8 @@ export function layout(x: Ctx, p: Page): string {
   <select class="sel" id="lang" aria-label="Til">${LANGS.map((l) => h`<option value="${l}" ${l === lang ? "selected" : ""}>${l.toUpperCase()}</option>`)}</select>
   ${u ? h`<a class="act-btn d-only" href="/account">${IC.user}<span class="lbl">${e((u.name || T("profile")).split(" ")[0])}</span></a>` : h`<a class="act-btn d-only" href="/login">${IC.user}<span class="lbl">${T("login")}</span></a>`}
   <a class="act-btn d-only" href="/orders">${IC.box}<span class="lbl">${T("orders")}</span></a>
-  <a class="act-btn d-only" href="/wishlist">${IC.heart}${x.favCount ? h`<span class="badge">${x.favCount}</span>` : ""}<span class="lbl">${T("fav")}</span></a>
-  <a class="act-btn" href="/cart" aria-label="${T("cart")}">${IC.cart}${x.cartCount ? h`<span class="badge" id="cartBadge">${x.cartCount}</span>` : h`<span class="badge hidden" id="cartBadge">0</span>`}<span class="lbl">${T("cart")}</span></a>
+  <a class="act-btn d-only" href="/wishlist">${IC.heart}<span class="badge hidden" data-favc>0</span><span class="lbl">${T("fav")}</span></a>
+  <a class="act-btn" href="/cart" aria-label="${T("cart")}">${IC.cart}<span class="badge hidden" data-cartc>0</span><span class="lbl">${T("cart")}</span></a>
  </nav></div></div>
  <div class="catbar"><div class="wrap"><div class="mega-wrap"><button class="mega-btn" type="button" aria-haspopup="true">${IC.menu} ${T("catalog")}</button>
    <div class="mega">${x.cats.map((c) => h`<div><h4>${catIcon(c.slug, 20)}<a href="/catalog/${c.slug}">${cn("n", c)}</a></h4>${x.subs.filter((s) => s.parent_id === c.id).map((s) => h`<a class="s" href="/catalog/${s.slug}">${s.name_uz}</a>`)}</div>`)}</div></div>

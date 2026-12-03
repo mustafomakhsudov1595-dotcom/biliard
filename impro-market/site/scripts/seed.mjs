@@ -76,6 +76,6 @@ for (const [cat, sub, title, brand, price, old, stock, em, hue, specs] of P) {
   const photo = existsSync(new URL(`../public/img/p/${sl}.jpg`, import.meta.url)) ? `/img/p/${sl}.jpg` : `/img/ph/p${pid}.svg?h=${hue}&c=${cat}&t=${encodeURIComponent(brand)}`;
   out.push(`INSERT INTO product_images(product_id,url,sort) VALUES(${pid},${q(photo)},0);`);
 }
-out.push(`INSERT INTO banners(title,subtitle,link,color,sort) VALUES('Yangi mavsum chegirmalari','Elektronika va gadjetlarda 20% gacha tejang','/catalog/elektronika','#6D5CE7',0),('Smartfonlar','Eng yaxshi narxlar va kafolat','/catalog/telefon','#3d1fd1',1),('Kiyim va poyabzal','Yangi kolleksiya','/catalog/kiyim','#171923',2);`);
+out.push(`INSERT INTO banners(title,subtitle,link,color,image,sort) VALUES('Yangi mavsum chegirmalari','Elektronika va gadjetlarda 20% gacha tejang','/catalog/elektronika','#6D5CE7','/img/p/lenovo-ideapad-slim-3-15-i5-16-512.jpg',0),('Smartfonlar','Eng yaxshi narxlar va kafolat','/catalog/telefon','#3d1fd1','/img/p/samsung-galaxy-a55-5g-8-256-gb.jpg',1),('Kiyim va poyabzal','Yangi kolleksiya','/catalog/kiyim','#171923','/img/p/krossovka-air-run.jpg',2);`);
 out.push(`INSERT INTO coupons(code,type,value,min_subtotal) VALUES('DEMO10','percent',10,100000);`);
 console.log(out.join("\n"));

@@ -1,9 +1,12 @@
 (()=>{const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const toast=(m)=>{const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove("on"),2200)};
 const post=(u,d)=>fetch(u,{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded","x-requested-with":"fetch"},body:new URLSearchParams(d)}).then(r=>r.json().catch(()=>({})));
-const badge=(n)=>{const b=$("#cartBadge");if(b){b.textContent=n;b.classList.toggle("hidden",!n)}};
+const setB=(sel,n)=>$$(sel).forEach(b=>{b.textContent=n>99?"99+":n;b.classList.toggle("hidden",!n)});
+const badge=(n)=>{setB("[data-cartc]",n);try{sessionStorage.setItem("im_cart",n)}catch{}};
+try{const n=+sessionStorage.getItem("im_cart");if(n)setB("[data-cartc]",n)}catch{}
+if(!/^\/(admin|seller)/.test(location.pathname))fetch("/api/me",{credentials:"same-origin"}).then(r=>r.json()).then(r=>{badge(r.cart);setB("[data-favc]",r.fav)}).catch(()=>{});
 document.addEventListener("click",async(ev)=>{
- const a=ev.target.closest("[data-add]");if(a){a.disabled=true;const r=await post("/cart/add",{id:a.dataset.add,qty:a.dataset.qty||1});a.disabled=false;if(r.ok){badge(r.count);toast("Savatga qo'shildi")}else toast(r.error||"Xatolik");return}
+ const a=ev.target.closest("[data-add]");if(a){a.disabled=true;const r=await post("/cart/add",{id:a.dataset.add,qty:a.dataset.qty||1});a.disabled=false;if(r.ok){badge(r.count);a.classList.add("added");setTimeout(()=>a.classList.remove("added"),600);toast("Savatga qo'shildi")}else toast(r.error||"Xatolik");return}
  const f=ev.target.closest("[data-fav]");if(f){const r=await post("/wishlist/toggle",{id:f.dataset.fav});if(r.login){location.href="/login?next="+encodeURIComponent(location.pathname);return}if(r.ok){f.classList.toggle("on",r.on);toast(r.on?"Sevimlilarga qo'shildi":"Sevimlilardan olindi")}return}
  const q=ev.target.closest("[data-qty-step]");if(q){const i=q.parentElement.querySelector("input");const n=Math.max(1,Math.min(+i.max||99,(+i.value||1)+ +q.dataset.qtyStep));i.value=n;const f=q.closest("form[data-auto]");if(f)f.requestSubmit();const buy=$("[data-add][data-qty]");if(buy)buy.dataset.qty=n;return}
  const t=ev.target.closest("[data-thumb]");if(t){$("#mainImg").src=t.dataset.thumb;$$("[data-thumb]").forEach(x=>x.classList.toggle("on",x===t))}
@@ -21,4 +24,15 @@ const q=$("#q"),sug=$("#sug");if(q&&sug){let tm,idx=-1;const esc=s=>s.replace(/[
 const fp=$("details.fp");if(fp&&innerWidth<960)fp.removeAttribute("open");
 // region -> district helper & live checkout quote
 $$("[data-region]").forEach(s=>s.addEventListener("change",()=>{const u=new URL(location.href);u.searchParams.set("region",s.value);location.href=u}));
+
+// perceived speed: prefetch on hover/touch + progress bar on navigation
+const pf=new Set();const canPf=a=>a&&a.origin===location.origin&&!a.hash&&!/^\/(admin|seller|logout|api|pay|cart|checkout|account|login|register)/.test(a.pathname)&&a.target!=="_blank"&&!a.hasAttribute("download");
+const doPf=a=>{if(!canPf(a)||pf.has(a.href))return;pf.add(a.href);const l=document.createElement("link");l.rel="prefetch";l.href=a.href;l.as="document";document.head.appendChild(l)};
+let ht;document.addEventListener("mouseover",e=>{const a=e.target.closest("a");if(!a)return;clearTimeout(ht);ht=setTimeout(()=>doPf(a),60)},{passive:true});
+document.addEventListener("touchstart",e=>doPf(e.target.closest("a")),{passive:true});
+document.addEventListener("click",e=>{const a=e.target.closest("a");if(a&&a.origin===location.origin&&!e.defaultPrevented&&!e.metaKey&&!e.ctrlKey&&a.target!=="_blank"&&!a.hash)document.documentElement.classList.add("nav")});
+addEventListener("pageshow",()=>document.documentElement.classList.remove("nav"));
+
+// heroAuto: gentle autoplay of the banner carousel on small screens
+const hero=$("#hero");if(hero&&hero.children.length>1&&matchMedia("(max-width:959px)").matches&&!matchMedia("(prefers-reduced-motion:reduce)").matches){let i=0,t;const go=()=>{i=(i+1)%hero.children.length;hero.scrollTo({left:hero.children[i].offsetLeft-hero.offsetLeft-16,behavior:"smooth"})};const start=()=>{clearInterval(t);t=setInterval(go,5000)};start();hero.addEventListener("touchstart",()=>clearInterval(t),{passive:true});hero.addEventListener("touchend",()=>setTimeout(start,8000),{passive:true})}
 })();

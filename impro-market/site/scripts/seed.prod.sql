@@ -40,10 +40,10 @@ INSERT INTO categories(id,parent_id,slug,name_uz,commission_pct,sort) VALUES(39,
 INSERT INTO categories(id,parent_id,slug,name_uz,commission_pct,sort) VALUES(40,37,'shinalar','Shinalar',10,2);
 INSERT INTO users(id,phone,name,password_hash,role,is_demo) VALUES(900,'998900000100','Demo Xaridor','disabled','customer',1);
 INSERT INTO users(id,phone,name,password_hash,role,is_demo) VALUES(901,'998900000001','Demo Texno Dunyo','disabled','seller',1);
-INSERT INTO sellers(id,user_id,legal_name,tin,status,verified_at,is_demo) VALUES(901,901,'DEMO Texno Dunyo MChJ','111111111','approved','2026-12-03 22:17:19',1);
+INSERT INTO sellers(id,user_id,legal_name,tin,status,verified_at,is_demo) VALUES(901,901,'DEMO Texno Dunyo MChJ','111111111','approved','2026-12-03 22:24:49',1);
 INSERT INTO stores(id,seller_id,slug,name,description) VALUES(901,901,'texno-dunyo','Texno Dunyo','Elektronika va gadjetlar bo''yicha demo do''kon');
 INSERT INTO users(id,phone,name,password_hash,role,is_demo) VALUES(902,'998900000002','Demo Moda Markazi','disabled','seller',1);
-INSERT INTO sellers(id,user_id,legal_name,tin,status,verified_at,is_demo) VALUES(902,902,'DEMO Moda Markazi MChJ','222222222','approved','2026-12-03 22:17:19',1);
+INSERT INTO sellers(id,user_id,legal_name,tin,status,verified_at,is_demo) VALUES(902,902,'DEMO Moda Markazi MChJ','222222222','approved','2026-12-03 22:24:49',1);
 INSERT INTO stores(id,seller_id,slug,name,description) VALUES(902,902,'moda-markazi','Moda Markazi','Kiyim va poyabzal bo''yicha demo do''kon');
 INSERT INTO users(id,phone,name,password_hash,role,is_demo) VALUES(903,'998900000003','Demo Uy Bozori','disabled','seller',1);
 INSERT INTO sellers(id,user_id,legal_name,tin,status,verified_at,is_demo) VALUES(903,903,'DEMO Uy Bozori MChJ','333333333','approved',NULL,1);
@@ -116,5 +116,5 @@ INSERT INTO products(id,store_id,category_id,slug,title,description,brand,specs,
 INSERT INTO product_images(product_id,url,sort) VALUES(33,'/img/p/motor-moyi-5w-30-4-l.jpg',0);
 INSERT INTO products(id,store_id,category_id,slug,title,description,brand,specs,sku,price,old_price,cost_price,stock,warranty_months,status,rating_avg,rating_count,sold_count,search_text,is_demo) VALUES(34,901,38,'avto-kompressor-12v','Avto kompressor 12V','DEMO mahsulot: Avto kompressor 12V. Sinov uchun yaratilgan, haqiqiy sotuvda emas.','Berkut','{"Quvvat":"12 V","Bosim":"10 bar"}','DEMO-0034',259000,NULL,202020,21,NULL,'active',0,0,87,'avto kompressor 12v berkut',1);
 INSERT INTO product_images(product_id,url,sort) VALUES(34,'/img/p/avto-kompressor-12v.jpg',0);
-INSERT INTO banners(title,subtitle,link,color,sort) VALUES('Yangi mavsum chegirmalari','Elektronika va gadjetlarda 20% gacha tejang','/catalog/elektronika','#6D5CE7',0),('Smartfonlar','Eng yaxshi narxlar va kafolat','/catalog/telefon','#3d1fd1',1),('Kiyim va poyabzal','Yangi kolleksiya','/catalog/kiyim','#171923',2);
+INSERT INTO banners(title,subtitle,link,color,image,sort) VALUES('Yangi mavsum chegirmalari','Elektronika va gadjetlarda 20% gacha tejang','/catalog/elektronika','#6D5CE7','/img/p/lenovo-ideapad-slim-3-15-i5-16-512.jpg',0),('Smartfonlar','Eng yaxshi narxlar va kafolat','/catalog/telefon','#3d1fd1','/img/p/samsung-galaxy-a55-5g-8-256-gb.jpg',1),('Kiyim va poyabzal','Yangi kolleksiya','/catalog/kiyim','#171923','/img/p/krossovka-air-run.jpg',2);
 INSERT INTO coupons(code,type,value,min_subtotal) VALUES('DEMO10','percent',10,100000);
