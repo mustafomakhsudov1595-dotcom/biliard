@@ -1,0 +1,30 @@
+// Bron oqimi skrinshotlari: node test/booking-shots.js [w] [h] [suffix] [real]
+const {open}=require('./lib');
+const W=+process.argv[2]||390,H=+process.argv[3]||844,SUF=process.argv[4]||'',REAL=process.argv[5]==='real';
+(async()=>{
+  const {page,errors,close}=await open({tab:'home',user:{id:REAL?1500+Math.floor(Math.random()*400):1004,first_name:'Ali',last_name:'Valiyev'},viewport:{width:W,height:H}});
+  await page.route(/\/api\/barbers\/\d+$/,async r=>{const res=await r.fetch();const j=await res.json();r.fulfill({response:res,json:{...j,verified:true,discount:20}})});
+  if(!REAL)await page.route('**/api/book',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({id:482})}));
+  await page.evaluate(()=>{push(()=>Detail(1))});
+  await page.waitForTimeout(1800);
+  const rows=await page.$$('.dt-svc');await rows[1].click();await rows[2].click();await page.waitForTimeout(500);
+  await page.click('#go');
+  await page.waitForTimeout(3200);
+  await page.screenshot({path:`/tmp/shots/booking-1${SUF}.png`});
+  await page.evaluate(()=>window.scrollTo(0,420));await page.waitForTimeout(500);
+  await page.screenshot({path:`/tmp/shots/booking-2${SUF}.png`});
+  const t=await page.$$('#times .time');console.log('times',t.length);
+  if(t.length)await t[3].click();
+  await page.waitForTimeout(500);
+  await page.evaluate(()=>window.scrollTo(0,99999));await page.waitForTimeout(600);
+  await page.screenshot({path:`/tmp/shots/booking-3${SUF}.png`});
+  await page.fill('#ph','+998 90 111 22 33');await page.waitForTimeout(500);
+  await page.screenshot({path:`/tmp/shots/booking-4${SUF}.png`});
+  await page.click('#ok');
+  await page.waitForTimeout(1700);
+  await page.screenshot({path:`/tmp/shots/booking-ok${SUF}.png`});
+  await page.waitForTimeout(3500);
+  await page.screenshot({path:`/tmp/shots/booking-ok2${SUF}.png`});
+  console.log('errors',errors);
+  await close();
+})();

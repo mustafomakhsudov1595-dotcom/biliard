@@ -28,7 +28,7 @@ function dist(d){return d==null?'':d<1?Math.round(d*1000)+' m':d.toFixed(1)+' km
 const app=$('#app');
 const TABS=[['home','pole','Barber'],['map','map','Xarita'],['top','trophy','Reyting'],['bookings','calendar','Bronlar'],['profile','user','Profil']];
 function tabbar(){const i=Math.max(0,TABS.findIndex(t=>t[0]===S.tab));return `<div class="tabbar" style="--n:${TABS.length};--i:${i}"><div class="ind"></div>${TABS.map(([k,ic,l])=>`<button class="${S.tab===k?'on':''}" onclick="go('${k}')">${icon(ic,25)}<span>${l}</span></button>`).join('')}</div>`}
-function go(t){if(t===S.tab&&!S.stack.length)return;haptic();S.tab=t;S.stack=[];render()}
+function go(t){if(t===S.tab&&!S.stack.length){render();return}haptic();S.tab=t;S.stack=[];render()}
 function push(fn){S.stack.push(fn);haptic();fn()}
 function back(){S.stack.pop();const f=S.stack[S.stack.length-1];f?f():render()}
 function setPage(html,nav,mode){mode=mode||(nav?'push':'tab');app.innerHTML=`<div class="page ${mode}">${nav||''}${html}</div>${nav?'':tabbar()}`;window.scrollTo(0,0);try{tg&&tg.BackButton&&(nav?(tg.BackButton.show(),tg.BackButton.onClick(back)):tg.BackButton.hide())}catch(e){}}

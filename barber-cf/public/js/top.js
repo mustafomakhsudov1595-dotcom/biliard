@@ -1,15 +1,69 @@
-/* ---------- REYTING ---------- */
-async function Top(){
-  setPage('<h1 class="large">Reyting</h1><div id="tp"><div class="sk"></div></div>');
-  try{
-    const r=await api('/top'),rk=r.ranked,C=['#ffcc00','#c7c7cc','#d89a5b'];
-    const av=b=>`<div class="av" style="--c:${C[b._r]};${b.photo?`background-image:url('${esc(b.photo)}'),linear-gradient(135deg,#3a3a3c,#1c1c1e)`:''}">${initial(b)}<i>${b._r+1}</i></div>`;
-    rk.forEach((b,i)=>b._r=i);
-    const pod=rk.slice(0,3),order=[pod[1],pod[0],pod[2]].filter(Boolean),H=[60,90,40];
-    $('#tp').innerHTML=(r.ads.length?`<h2 class="hl">🚀 Reklama</h2><div class="rail">${r.ads.map(b=>`<div class="mini rise" onclick="push(()=>Detail(${b.id}))"><div class="photo" ${ph(b)}>${initial(b)}<span class="tb">TOP</span></div><div class="body"><div class="row"><b>${esc(b.name)}</b><span>${stars(b.rating)}</span></div><div class="muted" style="font-size:13px">${esc(b.shop||'')}</div></div></div>`).join('')}</div>`:'')+
-    (rk.length?`<h2 class="hl">🏆 Eng yaxshi barberlar</h2><div class="podium">${order.map(b=>`<div class="pod p${b._r+1} rise" style="--c:${C[b._r]};--h:${H[b._r]}px;animation-delay:${b._r*120}ms" onclick="push(()=>Detail(${b.id}))">${av(b)}<b>${esc(b.name.split(' ')[0])}</b>${stars(b.rating)}<small>${b.rating} · ${b.reviews} sharh</small><div class="bar"></div></div>`).join('')}</div>
-    <div class="list" style="margin-top:14px">${rk.slice(3).map((b,i)=>`<div class="li rise" style="animation-delay:${i*50}ms" onclick="push(()=>Detail(${b.id}))"><span class="rk">${i+4}</span><div class="avs" ${ph(b)}>${initial(b)}</div><div class="grow"><b>${esc(b.name)}</b><div class="muted" style="font-size:14px">${esc(b.shop||'')}</div></div><div style="text-align:right">${stars(b.rating)}<div class="muted" style="font-size:13px"><b style="color:var(--text)">${b.rating}</b> · ${b.reviews}</div></div></div>`).join('')||'<div class="li muted">Boshqa barberlar baho kutmoqda</div>'}</div>
-    <div class="muted" style="margin:12px 24px;font-size:13px">Reyting o'rtacha baho va sharhlar soniga qarab hisoblanadi — shuning uchun ko'p mijozdan yuqori baho olgan barber yuqorida turadi.</div>`:`<div class="center"><div class="big">🏆</div><p>Hali baholar yo'q. Birinchi baho beruvchi bo'ling!</p></div>`);
-  }catch(e){$('#tp').innerHTML=`<div class="center">${esc(e.message)}</div>`}
+/* =====================================================================
+   REYTING — "Obsidian & Gold". Prefiks: `tp-`. Top() — podium (1-2-3), reklama, reyting jadvali.
+   ===================================================================== */
+Object.assign(RU,{
+ 'Eng yaxshi barberlar':'Лучшие барберы',"O'rtacha baho":'Средняя оценка','Reyting jadvali':'Таблица рейтинга','Tavsiya etilgan':'Рекомендуем',
+ 'sharh':'отзывов','Barber tanlash':'Выбрать барбера',"Hali baholar yo'q":'Оценок пока нет',"Birinchi baho beruvchi bo'ling!":'Будьте первым, кто оценит!',
+ 'Reyting yuklanmadi':'Не удалось загрузить рейтинг','Boshqa barberlar baho kutmoqda':'Остальные барберы ждут оценок','Barberlar':'Барберы','Sharhlar':'Отзывы',
+ "Reyting o'rtacha baho va sharhlar soniga qarab hisoblanadi — shuning uchun ko'p mijozdan yuqori baho olgan barber yuqorida turadi.":'Рейтинг считается по средней оценке и числу отзывов — поэтому барбер с высокими оценками от многих клиентов выше в списке.'
+});
+const TP_METAL=['gold','silver','bronze'];
+
+/* ---------- yordamchilar ---------- */
+const tpAv=b=>`<div class="tp-av" ${ph(b)}>${initial(b)}</div>`;
+const tpTop=()=>`<span class="tp-top">${icon('crown-fill',11)}<span>TOP</span></span>`;
+function tpSkel(){
+  return `<div class="tp-sk"><div class="tp-sk-pod"><i style="--h:70px"></i><i style="--h:112px"></i><i style="--h:52px"></i></div>${[0,1,2].map(()=>'<div class="tp-sk-row"><i class="a"></i><div><i></i><i></i></div></div>').join('')}</div>`;
+}
+function tpEmpty(){
+  return `<div class="tp-empty rise"><div class="tp-ill"><i class="tp-ill-g"></i><span class="tp-ill-c">${icon('trophy',44)}</span><span class="tp-ill-s a">${icon('sparkles',18)}</span><span class="tp-ill-s b">${icon('star-fill',13)}</span><span class="tp-ill-s c">${icon('star-fill',10)}</span></div>
+  <h3>Hali baholar yo'q</h3><p>Birinchi baho beruvchi bo'ling!</p><button class="btn" onclick="go('home')">${icon('pole',18)}<span>Barber tanlash</span></button></div>`;
+}
+const tpError=m=>`<div class="tp-empty err rise"><div class="tp-ill"><i class="tp-ill-g"></i><span class="tp-ill-c">${icon('info',44)}</span></div><h3>Reyting yuklanmadi</h3><p>${esc(m||'Xatolik')}</p><button class="btn sec" onclick="Top()">${icon('refresh',18)}<span>Qayta urinish</span></button></div>`;
+const tpSh=(ic,title,right)=>`<div class="tp-sh rise"><span class="tp-sh-ic">${icon(ic,16)}</span><h2>${title}</h2>${right!=null?`<span class="tp-sh-n">${right}</span>`:''}</div>`;
+
+/* podium ustuni: rank 0|1|2 */
+function tpPod(b){
+  const r=b._r,m=TP_METAL[r],nm=esc((b.name||'').trim().split(' ')[0]||'');
+  const d=[.75,.4,.15][r];                // 3-o'rin birinchi, 1-o'rin eng oxirida ko'tariladi
+  return `<div class="tp-p r${r+1} ${m}" style="--d:${d}s" onclick="push(()=>Detail(${b.id}))">
+    ${r===0?'<i class="tp-rays"></i>':''}<div class="tp-pi">${r===0?`<span class="tp-crown">${icon('crown-fill',34)}</span>`:''}
+      <div class="tp-pav"><i class="tp-ring"></i><div class="tp-ph" ${ph(b)}>${initial(b)}</div><i class="tp-bdg">${r+1}</i></div>
+      <b class="tp-pn">${nm}</b>
+      <span class="tp-ps">${icon('star-fill',14)}<em data-to="${b.rating}">${(+b.rating).toFixed(1)}</em></span>
+      <small class="tp-pc"><span>${b.reviews}</span> <span>sharh</span></small></div>
+    <div class="tp-ped"><i class="tp-ped-bg"></i><span class="tp-ped-n">${r+1}</span></div></div>`;
+}
+function tpRow(b,i){
+  const pct=Math.max(0,Math.min(100,(+b.rating||0)/5*100));
+  return `<div class="tp-row rise" style="--i:${Math.min(i,8)}" onclick="push(()=>Detail(${b.id}))"><span class="tp-rk">${b._r+1}</span>${tpAv(b)}
+    <div class="tp-in"><div class="tp-nm"><b>${esc(b.name)}</b>${b.promoted?tpTop():''}</div><small>${esc(b.shop||'')}</small></div>
+    <div class="tp-sc"><span class="tp-r">${icon('star-fill',15)}<b>${(+b.rating).toFixed(1)}</b></span><small>${icon('message',12)}<span>${b.reviews}</span></small></div>
+    <i class="tp-bar" style="--w:${pct}%"></i></div>`;
+}
+function tpAd(b,i){
+  return `<div class="tp-ad rise" style="--i:${Math.min(i+1,8)}" onclick="push(()=>Detail(${b.id}))"><div class="tp-ad-ph" ${ph(b)}><span class="tp-ad-i">${initial(b)}</span>${tpTop()}${b.rating?`<span class="tp-ad-r">${icon('star-fill',13)}<b>${(+b.rating).toFixed(1)}</b></span>`:''}</div>
+    <div class="tp-ad-b"><b>${esc(b.name)}</b><small>${esc(b.shop||'')}</small></div></div>`;
 }
 
+async function Top(){
+  setPage(`<div class="tp"><div class="tp-head"><div><span class="eyebrow">Eng yaxshi barberlar</span><h1>Reyting</h1></div><div class="tp-medal">${icon('trophy',26)}</div></div><div id="tp">${tpSkel()}</div></div>`);
+  try{
+    const r=await api('/top'),rk=r.ranked||[],ads=r.ads||[];
+    rk.forEach((b,i)=>b._r=i);
+    const root=$('#tp');if(!root)return;
+    if(!rk.length){root.innerHTML=(ads.length?tpSh('crown-fill','Tavsiya etilgan')+`<div class="tp-rail">${ads.map(tpAd).join('')}</div>`:'')+tpEmpty();return}
+    const pod=rk.slice(0,3),order=[pod[1],pod[0],pod[2]].filter(Boolean);
+    const tot=rk.reduce((a,b)=>a+(+b.reviews||0),0),avg=tot?rk.reduce((a,b)=>a+b.rating*b.reviews,0)/tot:0;
+    root.innerHTML=
+      `<div class="tp-stats rise" style="--i:0"><div><span class="tp-s-ic">${icon('users',17)}</span><b data-to="${rk.length}">${rk.length}</b><small>Barberlar</small></div><div><span class="tp-s-ic">${icon('message',17)}</span><b data-to="${tot}">${tot}</b><small>Sharhlar</small></div><div><span class="tp-s-ic">${icon('star-fill',17)}</span><b data-to="${avg}" data-d="1">${avg.toFixed(1)}</b><small>O'rtacha baho</small></div></div>
+      <div class="tp-pod n${pod.length}"><i class="tp-floor"></i>${order.map(tpPod).join('')}${pod.length?`<i class="tp-sp s1"></i><i class="tp-sp s2"></i><i class="tp-sp s3"></i><i class="tp-sp s4"></i><i class="tp-sp s5"></i>`:''}</div>
+      ${ads.length?tpSh('crown-fill','Tavsiya etilgan')+`<div class="tp-rail">${ads.map(tpAd).join('')}</div>`:''}
+      ${rk.length>3?tpSh('list','Reyting jadvali',rk.length-3)+rk.slice(3).map((b,i)=>tpRow(b,i)).join(''):`<div class="tp-wait rise">${icon('sparkles',16)}<span>Boshqa barberlar baho kutmoqda</span></div>`}
+      <div class="tp-note rise">${icon('info',17)}<p>Reyting o'rtacha baho va sharhlar soniga qarab hisoblanadi — shuning uchun ko'p mijozdan yuqori baho olgan barber yuqorida turadi.</p></div>`;
+    /* raqamlar: podium (navbat bilan), statistika */
+    root.querySelectorAll('.tp-stats b').forEach(e=>countUp(e,+e.dataset.to,1100,e.dataset.d?v=>v.toFixed(1):undefined));
+    root.querySelectorAll('.tp-p').forEach(p=>{const e=p.querySelector('.tp-ps em'),d=parseFloat(p.style.getPropertyValue('--d'))*1000+650;
+      e.textContent='0.0';setTimeout(()=>{if(e.isConnected)countUp(e,+e.dataset.to,900,v=>v.toFixed(1))},d)});
+  }catch(e){const t=$('#tp');if(t)t.innerHTML=tpError(e.message)}
+}

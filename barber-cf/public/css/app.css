@@ -53,8 +53,8 @@ a{color:var(--gold);text-decoration:none}
 .vignette{position:absolute;inset:0;background:radial-gradient(120% 100% at 50% 40%,transparent 55%,rgba(0,0,0,.55) 100%)}
 
 /* ---------- SAHIFA O'TISHLARI ---------- */
-.page{animation:pgTab .55s var(--ease) both}
-.page.push{animation:pgPush .46s var(--ease) both}
+.page{animation:pgTab .55s var(--ease) backwards}
+.page.push{animation:pgPush .46s var(--ease) backwards}
 @keyframes pgTab{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:none}}
 @keyframes pgPush{from{opacity:0;transform:translateX(38px)}to{opacity:1;transform:none}}
 .rise{opacity:0;animation:rise .6s var(--ease) forwards;animation-delay:calc(var(--i,0)*65ms)}
@@ -236,4 +236,6 @@ h2.hl{color:var(--gold)}
 .heart{position:absolute;right:12px;bottom:12px;z-index:3;width:42px;height:42px;border-radius:50%;border:1px solid var(--stroke2);background:rgba(10,10,16,.55);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);display:flex;align-items:center;justify-content:center;color:#fff;transition:transform .25s var(--spring)}
 .heart.on{color:#ff4d6d;animation:pop .45s var(--spring)}
 a.btn{display:block}
+@keyframes pulse-sm{0%{box-shadow:0 0 0 0 currentColor}70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
+@media(max-width:340px){.nav .back span{display:none}.nav .back{padding:0 12px 0 8px}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}

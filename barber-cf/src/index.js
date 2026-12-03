@@ -262,9 +262,13 @@ async function aiText(env, m) {
 }
 
 /* ---------- API ---------- */
-async function api(req, env, url) {
+async function api(req, env, url, ctx) {
   const user = await verify(env, req.headers.get('X-Init-Data') || '');
   if (!user) return fail('Telegram orqali oching', 401);
+  if (url.pathname === '/api/roads' || url.pathname === '/api/tilecheck') { // xarita backend (E): DB yozuvisiz, auth'dan keyin
+    if (req.method !== 'GET') return fail("Usul noto'g'ri", 405);
+    return url.pathname === '/api/roads' ? roadsRoute(env, url, ctx, user) : tilecheckRoute(env);
+  }
   const name = `${user.first_name || ''} ${user.last_name || ''}`.trim();
   await run(env, 'INSERT INTO users(tg_id,name,username) VALUES(?,?,?) ON CONFLICT(tg_id) DO UPDATE SET name=excluded.name, username=excluded.username', user.id, name, user.username || null);
   const path = url.pathname, m = req.method;
@@ -666,36 +670,438 @@ async function reminders(env) {
 }
 
 
-/* ---------- Xarita plitkalari proksisi (foydalanuvchi tarmog'i tashqi plitka serverlarga yetmasa ham ishlaydi) ---------- */
-const TILE_UP = {
-  voyager: (z, x, y) => `https://${'abc'[(x + y) % 3]}.basemaps.cartocdn.com/rastr/voyager/${z}/${x}/${y}.png`,
-  dark: (z, x, y) => `https://${'abc'[(x + y) % 3]}.basemaps.cartocdn.com/dark_all/${z}/${x}/${y}.png`,
+/* ======================================================================================================
+   XARITA BACKEND (E): plitka proksisi (/tiles/**), vektor yo'llar (/api/roads), diagnostika (/api/tilecheck)
+   Holat (NET) — faqat oddiy ma'lumotlar (Map/satr), so'rovlar orasida bo'lishilishi xavfsiz; Cache API (caches.default) asosiy kesh.
+   Eslatma: workers.dev domenida Cache API no-op bo'lishi mumkin — shuning uchun yo'l bo'laklari uchun izolyat xotira keshi ham bor.
+   ====================================================================================================== */
+const UA_TILE = 'BarberBook/1.0 (Telegram Mini App)';
+const UA_OVP = 'BarberBook/1.0';
+const NET = { brk: new Map(), neg: new Map(), cells: new Map(), rl: new Map(), lastOk: {}, tc: null };
+
+// Timeout bilan fetch: taymer javob TANASI o'qilgunicha ham amal qiladi. kind: 'buf' | 'text' | 'none'
+async function fetchRead(url, init, ms, kind) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(url, { ...init, signal: ctl.signal });
+    const out = { status: r.status, ok: r.ok, headers: r.headers };
+    if (kind === 'buf' && r.ok) out.buf = await r.arrayBuffer();
+    else if (kind === 'text' && r.ok) out.text = await r.text();
+    else if (r.body) await r.body.cancel().catch(() => {});
+    return out;
+  } finally { clearTimeout(t); }
+}
+// Provayder "avtomat o'chirgich": ketma-ket 4 xato -> 20 soniya o'tkazib yuboriladi (o'lik server urib qo'yilmasin); keyin bitta sinov
+const brkOpen = id => { const b = NET.brk.get(id); return !!b && b.n >= 4 && Date.now() < b.until; };
+const brkFail = id => { const b = NET.brk.get(id) || { n: 0, until: 0 }; b.n++; if (b.n >= 4) b.until = Date.now() + 20000; NET.brk.set(id, b); };
+const brkOk = id => NET.brk.delete(id);
+const memCap = (map, max) => { while (map.size > max) map.delete(map.keys().next().value); };
+const cacheKey = (url, path) => new Request(`${url.origin}/__cache/${path}`);
+
+/* ---------- Plitkalar ---------- */
+// Har bir uslub uchun nomzod manbalar. `own` — shu uslubning o'zi (zaxira subdomen/yo'l bilan), `alt` — boshqa uslub (oxirgi chora).
+// cv1 — CARTO hujjatlashtirilgan yo'l (rastertiles), cv2 — eski yo'l (rastr) boshqa subdomenda: qaysi biri ishlasa, o'shani eslab qolamiz.
+const TILE_SRC = {
+  cv1: (z, x, y) => `https://${'abc'[(x + y) % 3]}.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png`,
+  cv2: (z, x, y) => `https://${'abc'[(x + y + 1) % 3]}.basemaps.cartocdn.com/rastr/voyager/${z}/${x}/${y}.png`,
+  cd1: (z, x, y) => `https://${'abc'[(x + y) % 3]}.basemaps.cartocdn.com/dark_all/${z}/${x}/${y}.png`,
+  cd2: (z, x, y) => `https://${'abc'[(x + y + 1) % 3]}.basemaps.cartocdn.com/dark_all/${z}/${x}/${y}.png`,
   osm: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
-  sat: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
+  cl1: (z, x, y) => `https://${'abc'[(x + y) % 3]}.basemaps.cartocdn.com/light_all/${z}/${x}/${y}.png`,
+  est: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`,
+  esri1: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
+  esri2: (z, x, y) => `https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
 };
-async function tileRoute(req, url, ctx) {
+const TILE_CHAIN = {
+  voyager: { own: ['cv1', 'cv2'], alt: ['cl1', 'osm', 'est'] },
+  dark: { own: ['cd1', 'cd2'], alt: ['osm', 'est'] },
+  osm: { own: ['osm'], alt: ['cv1', 'cl1', 'est'] },
+  sat: { own: ['esri1', 'esri2'], alt: [] },
+};
+// env.TILE_STUB (faqat lokal test): har bir manba id si uchun `${TILE_STUB}/${id}/z/x/y`
+const tileUrl = (env, id, z, x, y) => env.TILE_STUB ? `${env.TILE_STUB}/${id}/${z}/${x}/${y}` : TILE_SRC[id](z, x, y);
+const tileOrder = style => {
+  const c = TILE_CHAIN[style], last = NET.lastOk[style], own = c.own.slice();
+  if (last && own.includes(last) && own[0] !== last) own.unshift(...own.splice(own.indexOf(last), 1));
+  return { own, ids: [...own, ...c.alt] };
+};
+// Magic-bayt bo'yicha haqiqiy rasm turini aniqlash (provayder noto'g'ri content-type yoki HTML xato sahifa bersa ham to'g'ri bo'ladi)
+function sniffImg(b) {
+  const u = new Uint8Array(b, 0, Math.min(12, b.byteLength));
+  if (u[0] === 0x89 && u[1] === 0x50 && u[2] === 0x4e && u[3] === 0x47) return 'image/png';
+  if (u[0] === 0xff && u[1] === 0xd8 && u[2] === 0xff) return 'image/jpeg';
+  if (u[0] === 0x52 && u[1] === 0x49 && u[2] === 0x46 && u[3] === 0x46 && u[8] === 0x57 && u[9] === 0x45 && u[10] === 0x42 && u[11] === 0x50) return 'image/webp';
+  return null;
+}
+const TILE_CORS = { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin', 'timing-allow-origin': '*', 'x-content-type-options': 'nosniff' };
+const tileFail = (status, msg, extra = {}) => new Response(msg, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', ...TILE_CORS, ...extra } });
+
+// Yuqoridagi manbalarni ketma-ket sinaydi (429/5xx/timeout/rasm emas -> keyingisi). Natija: {buf,ct,src,fallback} yoki {fail:404|502}
+async function fetchTileUp(env, style, z, x, y) {
+  const t0 = Date.now(), { own, ids } = tileOrder(style);
+  let saw404 = false, sawErr = false;
+  for (const id of ids) {
+    if (Date.now() - t0 > 12000) { sawErr = true; break; }       // umumiy muddat
+    if (brkOpen(id)) { sawErr = true; continue; }
+    try {
+      const r = await fetchRead(tileUrl(env, id, z, x, y), {
+        headers: { 'User-Agent': UA_TILE, Accept: 'image/png,image/jpeg,image/webp,image/*;q=0.8' },
+        // Cloudflare CDN keshi: faqat muvaffaqiyatli javob 7 kun; 404 qisqa (60s); 429/5xx hech qachon (-1: xato javob kesh zaharlanmasin)
+        cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': 604800, 404: 60, '400-403': -1, '405-599': -1 } },
+      }, 5000, 'buf');
+      if (r.ok) {
+        const ct = r.buf.byteLength > 16 && r.buf.byteLength < 2e6 ? sniffImg(r.buf) : null;
+        if (ct) { brkOk(id); if (own.includes(id)) NET.lastOk[style] = id; return { buf: r.buf, ct, src: id, fallback: !own.includes(id) }; }
+        brkFail(id); sawErr = true;                                // 200, lekin rasm emas (HTML/bo'sh)
+      } else if (r.status === 404) saw404 = true;
+      else { brkFail(id); sawErr = true; }                         // 429, 5xx, boshqa
+    } catch { brkFail(id); sawErr = true; }                        // timeout / tarmoq xatosi
+  }
+  return { fail: saw404 && !sawErr ? 404 : 502 };
+}
+
+async function tileRoute(req, url, ctx, env) {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...TILE_CORS, 'access-control-allow-methods': 'GET, HEAD, OPTIONS', 'access-control-max-age': '86400' } });
+  if (req.method !== 'GET' && req.method !== 'HEAD') return tileFail(405, 'usul noto\'g\'ri', { allow: 'GET, HEAD, OPTIONS' });
   const m = url.pathname.match(/^\/tiles\/(voyager|dark|osm|sat)\/(\d+)\/(\d+)\/(\d+)$/);
-  if (!m) return new Response('yo\'q', { status: 404 });
+  if (!m) return tileFail(404, 'yo\'q', { 'cache-control': 'public, max-age=3600' });
   const [style, z, x, y] = [m[1], +m[2], +m[3], +m[4]], n = 2 ** z;
-  if (z > 19 || x >= n || y >= n) return new Response('yo\'q', { status: 404 });
+  if (z > 19 || x >= n || y >= n) return tileFail(404, 'yo\'q', { 'cache-control': 'public, max-age=3600' });
   if (z >= 7) { // ochiq proksi bo'lib qolmasligi uchun: faqat O'rta Osiyo hududi
     const lng = (x + 0.5) / n * 360 - 180, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 0.5) / n))) * 180 / Math.PI;
-    if (lat < 34 || lat > 48 || lng < 52 || lng > 78) return new Response('yo\'q', { status: 404 });
+    if (lat < 34 || lat > 48 || lng < 52 || lng > 78) return tileFail(404, 'yo\'q', { 'cache-control': 'public, max-age=3600' });
   }
-  const cache = caches.default, key = new Request(url.origin + url.pathname);
-  const hit = await cache.match(key); if (hit) return hit;
-  const order = style === 'sat' ? ['sat'] : [style, style === 'osm' ? 'voyager' : 'osm'];
-  for (const st of order) {
+  const path = `${style}/${z}/${x}/${y}`; // kanonik (011 -> 11): kesh bo'linib ketmasin
+  const cache = caches.default, key = new Request(`${url.origin}/tiles/${path}`), nkey = cacheKey(url, `tneg/${path}`);
+  try {
+    const hit = await cache.match(key);
+    if (hit) return new Response(hit.body, { status: 200, headers: new Headers({ ...Object.fromEntries(hit.headers), ...TILE_CORS, 'x-tile-cache': 'HIT' }) });
+  } catch { /* kesh ishlamasa ham davom etamiz */ }
+  // qisqa manfiy kesh: o'lik provayder qayta-qayta urilmasin
+  const ng = NET.neg.get(path);
+  if (ng && ng.until > Date.now()) return tileFail(ng.status, 'plitka yo\'q', { 'retry-after': String(Math.ceil((ng.until - Date.now()) / 1000)), 'x-tile-cache': 'NEG' });
+  try {
+    const nh = await cache.match(nkey);
+    if (nh) { const st = +nh.headers.get('x-neg-status') || 502; return tileFail(st, 'plitka yo\'q', { 'retry-after': '30', 'x-tile-cache': 'NEG' }); }
+  } catch { /* */ }
+
+  const got = await fetchTileUp(env, style, z, x, y);
+  if (got.fail) {
+    const ttl = got.fail === 404 ? 120 : 30;
+    NET.neg.set(path, { status: got.fail, until: Date.now() + ttl * 1000 }); memCap(NET.neg, 2000);
+    ctx.waitUntil(cache.put(nkey, new Response('x', { headers: { 'cache-control': `public, max-age=${ttl}`, 'x-neg-status': String(got.fail) } })).catch(() => {}));
+    return tileFail(got.fail, 'plitka yo\'q', { 'retry-after': String(ttl), 'x-tile-src': 'none', 'x-tile-cache': 'MISS' });
+  }
+  // zaxira manbadan (masalan dark -> osm) olingan plitka qisqa saqlanadi: asosiy manba tiklanganda o'zi tuzaladi
+  const ttl = got.fallback ? 600 : 604800;
+  const head = { 'content-type': got.ct, 'cache-control': `public, max-age=${ttl}${got.fallback ? '' : ', stale-while-revalidate=86400'}`, 'x-tile-src': got.src, 'content-length': String(got.buf.byteLength) };
+  ctx.waitUntil(cache.put(key, new Response(got.buf, { headers: head })).catch(() => {}));
+  return new Response(got.buf, { status: 200, headers: { ...head, ...TILE_CORS, 'x-tile-cache': 'MISS' } });
+}
+
+/* ---------- /api/tilecheck: masofadan diagnostika ---------- */
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://lz4.overpass-api.de/api/interpreter'];
+const overpassUrls = env => env.OVERPASS_URL ? String(env.OVERPASS_URL).split(',').map(s => s.trim()).filter(Boolean) : OVERPASS;
+const hostOf = u => { try { return new URL(u).host; } catch { return 'noma\'lum'; } };
+
+async function tilecheckRoute(env) {
+  if (NET.tc && Date.now() - NET.tc.at < 10000) return json(NET.tc.body); // 10s kesh: diagnostika upstreamni urib yubormasin
+  const tz = 10, tn = 2 ** tz, tx = Math.floor((69.28 + 180) / 360 * tn);
+  const ty = Math.floor((1 - Math.log(Math.tan(41.31 * Math.PI / 180) + 1 / Math.cos(41.31 * Math.PI / 180)) / Math.PI) / 2 * tn);
+  const probe = async (fn) => {
+    const t0 = Date.now();
+    try { const r = await fn(); return { ok: r.ok, status: r.status, ms: Date.now() - t0, ...(r.extra || {}) }; }
+    catch (e) { return { ok: false, status: 0, ms: Date.now() - t0, err: e && e.name === 'AbortError' ? 'timeout' : 'network' }; }
+  };
+  // uslubning o'z manbalarini ketma-ket sinaydi (route ham shunday ishlaydi): birinchi ishlagani ok. src — qaysi manba ishladi
+  const tileProbe = style => probe(async () => {
+    let last = { ok: false, status: 0 };
+    for (const id of TILE_CHAIN[style].own) {
+      try {
+        const r = await fetchRead(tileUrl(env, id, tz, tx, ty), { headers: { 'User-Agent': UA_TILE, Accept: 'image/*' } }, 5000, 'none');
+        const ok = r.ok && (/^image\//.test(r.headers.get('content-type') || '') || !!env.TILE_STUB);
+        last = { ok, status: r.status, extra: { src: id } };
+        if (ok) break;
+      } catch (e) { last = { ok: false, status: 0, extra: { src: id, err: e && e.name === 'AbortError' ? 'timeout' : 'network' } }; }
+    }
+    return last;
+  });
+  const ovpProbe = () => probe(async () => {
+    const tried = [];
+    let last = { ok: false, status: 0 };
+    for (const u of overpassUrls(env)) {
+      const t0 = Date.now();
+      try {
+        const r = await fetchRead(u, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': UA_OVP, accept: 'application/json' },
+          body: 'data=' + encodeURIComponent('[out:json][timeout:5];node(41.3111,69.2797,41.3112,69.2798);out ids 1;') }, 5000, 'text');
+        let ok = r.ok; if (ok) { try { ok = Array.isArray(JSON.parse(r.text).elements); } catch { ok = false; } }
+        tried.push({ host: hostOf(u), ok, status: r.status, ms: Date.now() - t0 }); last = { ok, status: r.status };
+        if (ok) break;
+      } catch (e) { tried.push({ host: hostOf(u), ok: false, status: 0, ms: Date.now() - t0, err: e && e.name === 'AbortError' ? 'timeout' : 'network' }); last = { ok: false, status: 0 }; }
+    }
+    return { ...last, extra: { tried } };
+  });
+  const [voyager, dark, osm, sat, overpass] = await Promise.all([tileProbe('voyager'), tileProbe('dark'), tileProbe('osm'), tileProbe('sat'), ovpProbe()]);
+  const body = { voyager, dark, osm, sat, overpass, at: new Date().toISOString() };
+  NET.tc = { at: Date.now(), body };
+  return json(body);
+}
+
+/* ---------- /api/roads: vektor yo'llar (Overpass -> soddalashtirilgan JSON) ---------- */
+const REGION = { s: 34, w: 52, n: 48, e: 78 };   // O'rta Osiyo (ochiq proksi bo'lmasin)
+const MAX_SPAN = 0.12, MIN_SPAN = 0.001, MAX_BYTES = 400000;
+const ROAD_RANK = { motorway: 0, trunk: 1, primary: 2, secondary: 3, tertiary: 4, residential: 5, service: 6, path: 7 };
+const ROAD_CLASS = {
+  motorway: 'motorway', motorway_link: 'motorway', trunk: 'trunk', trunk_link: 'trunk', primary: 'primary', primary_link: 'primary',
+  secondary: 'secondary', secondary_link: 'secondary', tertiary: 'tertiary', tertiary_link: 'tertiary',
+  residential: 'residential', unclassified: 'residential', living_street: 'residential', road: 'residential', pedestrian: 'residential',
+  service: 'service', path: 'path', footway: 'path', cycleway: 'path', steps: 'path', track: 'path', bridleway: 'path',
+};
+// sath (tier): zoom bo'yicha sinflar to'plami. rep — soddalashtirish uchun vakil zoom
+const TIERS = [null, { maxRank: 2, parks: false, rep: 12 }, { maxRank: 4, parks: true, rep: 14 }, { maxRank: 6, parks: true, rep: 16 }, { maxRank: 7, parks: true, rep: 18 }];
+const tierOfZoom = z => z <= 12 ? 1 : z <= 14 ? 2 : z <= 16 ? 3 : 4;
+const STEPS = [500, 1000, 2000, 4000, 8000, 12000]; // to'r qadami (1e-5 daraja birligida): 0.005 ... 0.12
+const U5 = v => Math.round(v * 1e5);
+const r5 = v => Math.round(v * 1e5) / 1e5;
+const degPerPx = z => 360 / (256 * 2 ** z);
+const utf8len = s => { let n = s.length; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); if (c > 0x7f) n += c > 0x7ff ? 2 : 1; } return n; };
+class HttpErr extends Error { constructor(status, msg, extra) { super(msg); this.status = status; this.extra = extra; } }
+const errRes = (status, msg, headers = {}) => { const r = json({ error: msg }, status); for (const k in headers) r.headers.set(k, headers[k]); return r; };
+
+// Douglas-Peucker (iterativ, tsiklsiz). Koordinatalar [lat,lng]; x ni cos(lat) ga ko'paytiramiz (taxminan metrik)
+function dp(pts, tol) {
+  const n = pts.length; if (n < 3) return pts;
+  const k = Math.cos(pts[0][0] * Math.PI / 180), keep = new Uint8Array(n), t2 = tol * tol; keep[0] = keep[n - 1] = 1;
+  const st = [[0, n - 1]];
+  while (st.length) {
+    const [a, b] = st.pop();
+    const ax = pts[a][1] * k, ay = pts[a][0], dx = pts[b][1] * k - ax, dy = pts[b][0] - ay, l2 = dx * dx + dy * dy;
+    let dm = 0, ix = -1;
+    for (let i = a + 1; i < b; i++) {
+      const px = pts[i][1] * k - ax, py = pts[i][0] - ay;
+      let d2;
+      if (l2 === 0) d2 = px * px + py * py;
+      else { let t = (px * dx + py * dy) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t; const qx = px - t * dx, qy = py - t * dy; d2 = qx * qx + qy * qy; }
+      if (d2 > dm) { dm = d2; ix = i; }
+    }
+    if (dm > t2) { keep[ix] = 1; st.push([a, ix], [ix, b]); }
+  }
+  return pts.filter((_, i) => keep[i]);
+}
+// nuqtalar soni cheklovdan oshsa — tolerantlikni oshirib qayta soddalashtiramiz
+function simplify(pts, tol, max) {
+  let out = dp(pts, tol);
+  for (let i = 0; out.length > max && i < 8; i++) out = dp(pts, tol *= 2);
+  return out.map(p => [r5(p[0]), r5(p[1])]);
+}
+const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+const extent = pts => { let s = 90, w = 180, n = -90, e = -180; for (const p of pts) { if (p[0] < s) s = p[0]; if (p[0] > n) n = p[0]; if (p[1] < w) w = p[1]; if (p[1] > e) e = p[1]; } return [s, w, n, e]; };
+// Multipolygon outer a'zolarini yopiq halqalarga yig'ish (chetki nuqtalar mos tushadi)
+function stitch(ways) {
+  const pool = ways.filter(w => w.length > 1).map(w => w.slice()), rings = [];
+  while (pool.length) {
+    let cur = pool.pop();
+    for (let guard = 0; !same(cur[0], cur[cur.length - 1]) && pool.length && guard < 500; guard++) {
+      const end = cur[cur.length - 1];
+      let k = pool.findIndex(w => same(w[0], end));
+      if (k >= 0) { cur = cur.concat(pool.splice(k, 1)[0].slice(1)); continue; }
+      k = pool.findIndex(w => same(w[w.length - 1], end));
+      if (k >= 0) { cur = cur.concat(pool.splice(k, 1)[0].reverse().slice(1)); continue; }
+      break;
+    }
+    if (cur.length >= 4 && same(cur[0], cur[cur.length - 1])) rings.push(cur);
+  }
+  return rings;
+}
+
+// Bitta bo'lak (cell) uchun Overpass so'rovi: faqat shu sathdagi sinflar
+function cellQuery(c) {
+  const T = TIERS[c.t], bb = `(${c.s.toFixed(5)},${c.w.toFixed(5)},${c.n.toFixed(5)},${c.e.toFixed(5)})`;
+  const hw = Object.keys(ROAD_CLASS).filter(k => ROAD_RANK[ROAD_CLASS[k]] <= T.maxRank).join('|');
+  const q = [
+    `way["highway"~"^(${hw})$"]["area"!="yes"]["service"!~"^(parking_aisle|driveway|drive-through)$"]["footway"!~"^(sidewalk|crossing)$"]${bb};`,
+    `way["waterway"~"^(river|canal|riverbank)$"]${bb};`,
+    `way["natural"="water"]${bb};`,
+    `rel["natural"="water"]["type"="multipolygon"]${bb};`,
+  ];
+  if (T.parks) q.push(`way["leisure"="park"]${bb};`, `rel["leisure"="park"]["type"="multipolygon"]${bb};`);
+  return `[out:json][timeout:20][maxsize:67108864];(${q.join('')});out geom;`;
+}
+
+// Overpass JSON -> ixcham bo'lak: {roads:[{i,c,n,p}], water:[{i,p}], parks:[{i,p}]}  (i — dedupe uchun, javobda yo'q)
+function processCell(elements, c) {
+  const T = TIERS[c.t], k = Math.cos((c.s + c.n) / 2 * Math.PI / 180), px = degPerPx(T.rep) * k;
+  const roads = [], water = [], parks = [];
+  const geo = g => (g || []).filter(Boolean).map(q => [q.lat, q.lon]);
+  const nameOf = tg => clean(tg['name:uz'] || tg.name || '', 60);
+  const poly = (pts, id, into) => {
+    if (pts.length < 4 || !same(pts[0], pts[pts.length - 1])) return;
+    const ex = extent(pts); if (Math.max(ex[2] - ex[0], (ex[3] - ex[1]) * k) < px * 5) return; // juda mayda
+    const p = simplify(pts, px * 0.7, 1500); if (p.length >= 4) into.push({ i: id, p });
+  };
+  for (const el of elements) {
+    const tg = el.tags || {};
+    if (el.type === 'way' && el.geometry) {
+      const pts = geo(el.geometry); if (pts.length < 2) continue;
+      if (tg.highway) {
+        const cl = ROAD_CLASS[tg.highway]; if (!cl || ROAD_RANK[cl] > T.maxRank) continue;
+        const ex = extent(pts); if (Math.max(ex[2] - ex[0], (ex[3] - ex[1]) * k) < px * 1.5) continue;
+        const p = simplify(pts, px * 0.7, 600); if (p.length >= 2) roads.push({ i: 'w' + el.id, c: cl, n: nameOf(tg), p });
+      } else if (tg.waterway === 'river' || tg.waterway === 'canal') {
+        const ex = extent(pts); if (Math.max(ex[2] - ex[0], (ex[3] - ex[1]) * k) < px * 3) continue;
+        const p = simplify(pts, px * 0.7, 800); if (p.length >= 2) water.push({ i: 'w' + el.id, p });
+      } else if (tg.waterway === 'riverbank' || tg.natural === 'water') poly(pts, 'w' + el.id, water);
+      else if (tg.leisure === 'park' && T.parks) poly(pts, 'w' + el.id, parks);
+    } else if (el.type === 'relation' && Array.isArray(el.members) && (tg.natural === 'water' || (tg.leisure === 'park' && T.parks))) {
+      const outer = el.members.filter(m => m.type === 'way' && m.role !== 'inner' && m.geometry).slice(0, 300).map(m => geo(m.geometry));
+      stitch(outer).forEach((ring, j) => poly(ring, `r${el.id}#${j}`, tg.natural === 'water' ? water : parks));
+    }
+  }
+  return { v: 1, roads, water, parks };
+}
+
+// Overpass'ga ketma-ket murojaat: har biri ~8s; 429/5xx/timeout/runtime error -> keyingisi
+async function overpass(env, ql) {
+  const t0 = Date.now(), body = 'data=' + encodeURIComponent(ql);
+  for (const u of overpassUrls(env)) {
+    if (Date.now() - t0 > 24000) break;
+    if (brkOpen(u)) continue;
     try {
-      const r = await fetch(TILE_UP[st](z, x, y), { headers: { 'User-Agent': 'BarberBook/1.0 (Telegram Mini App)', Accept: 'image/png,image/jpeg,*/*' }, cf: { cacheTtl: 604800, cacheEverything: true } });
-      if (r.ok) {
-        const res = new Response(r.body, { headers: { 'content-type': r.headers.get('content-type') || 'image/png', 'cache-control': 'public, max-age=604800', 'access-control-allow-origin': '*' } });
-        ctx.waitUntil(cache.put(key, res.clone()));
-        return res;
-      }
-    } catch { /* keyingisini sinaymiz */ }
+      const r = await fetchRead(u, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': UA_OVP, accept: 'application/json' }, body }, 8000, 'text');
+      if (!r.ok) { if (r.status === 429 || r.status >= 500) brkFail(u); continue; }
+      const j = JSON.parse(r.text);
+      if (!Array.isArray(j.elements) || (j.remark && /runtime error|timed out|out of memory/i.test(j.remark))) { brkFail(u); continue; }
+      brkOk(u); return j;
+    } catch { brkFail(u); }
   }
-  return new Response('plitka yo\'q', { status: 404 });
+  throw new HttpErr(502, "Yo'llar serveri hozircha javob bermadi, birozdan so'ng urinib ko'ring", { 'retry-after': '10' });
+}
+
+// Foydalanuvchiga ko'ra cheklov: 5 daqiqada ko'pi bilan 240 ta YANGI (keshda yo'q, Overpass'ga boriladigan) bo'lak; keshdagilar hisobga kirmaydi
+function rlTake(uid, n) {
+  const now = Date.now(); let b = NET.rl.get(uid);
+  if (!b || now - b.t0 > 300000) b = { t0: now, n: 0 };
+  b.n += n; NET.rl.set(uid, b); memCap(NET.rl, 2000);
+  return b.n <= 240;
+}
+
+async function cellFromCache(url, c, key) {
+  const mem = NET.cells.get(key);
+  if (mem && Date.now() - mem.at < 3600e3) { NET.cells.delete(key); NET.cells.set(key, mem); return { cell: JSON.parse(mem.s), via: 'mem' }; }
+  try {
+    const hit = await caches.default.match(cacheKey(url, `roads/v1/${key}`));
+    if (hit) { const s = await hit.text(); NET.cells.set(key, { s, at: Date.now() }); memCap(NET.cells, 24); return { cell: JSON.parse(s), via: 'cache' }; }
+  } catch { /* */ }
+  return null;
+}
+async function cellFromUpstream(env, ctx, url, c, key) {
+  const ng = NET.neg.get('r' + key);
+  if (ng && ng.until > Date.now()) throw new HttpErr(502, "Yo'llar serveri hozircha javob bermadi, birozdan so'ng urinib ko'ring", { 'retry-after': '10' });
+  let j;
+  try { j = await overpass(env, cellQuery(c)); }
+  catch (e) { NET.neg.set('r' + key, { until: Date.now() + 8000 }); memCap(NET.neg, 2000); throw e; } // juda qisqa manfiy kesh (8s)
+  const cell = processCell(j.elements, c), s = JSON.stringify(cell);
+  NET.cells.set(key, { s, at: Date.now() }); memCap(NET.cells, 24);
+  const put = caches.default.put(cacheKey(url, `roads/v1/${key}`), new Response(s, { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=604800' } })).catch(() => {});
+  if (ctx && ctx.waitUntil) ctx.waitUntil(put);
+  return { cell, via: 'up' };
+}
+async function mapPool(items, n, fn) {
+  const out = new Array(items.length); let k = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (k < items.length) { const i = k++; out[i] = await fn(items[i]); } }));
+  return out;
+}
+
+// Diapazonni kesish: chiziqni oyna (padded bbox) bilan kesishgan kesmalar bo'yicha bo'laklarga ajratamiz
+function clipLine(p, win) {
+  const out = []; let run = [];
+  for (let i = 0; i < p.length - 1; i++) {
+    const a = p[i], b = p[i + 1];
+    const hit = Math.min(a[0], b[0]) <= win[2] && Math.max(a[0], b[0]) >= win[0] && Math.min(a[1], b[1]) <= win[3] && Math.max(a[1], b[1]) >= win[1];
+    if (hit) { if (!run.length) run.push(a); run.push(b); } else { if (run.length > 1) out.push(run); run = []; }
+  }
+  if (run.length > 1) out.push(run);
+  return out;
+}
+const touches = (ex, win) => ex[0] <= win[2] && ex[2] >= win[0] && ex[1] <= win[3] && ex[3] >= win[1];
+
+async function roadsRoute(env, url, ctx, user) {
+  try {
+    const sp = url.searchParams;
+    const num = k => { const v = sp.get(k); return v == null || v.trim() === '' ? NaN : Number(v); };
+    let [s, w, n, e] = ['s', 'w', 'n', 'e'].map(num);
+    if (![s, w, n, e].every(Number.isFinite)) throw new HttpErr(400, "s, w, n, e koordinatalari kerak (raqam)");
+    const zr = sp.get('z'), zn = zr == null || zr.trim() === '' ? 14 : Number(zr);
+    if (!Number.isFinite(zn)) throw new HttpErr(400, "z (zoom) raqam bo'lishi kerak");
+    const z = Math.max(0, Math.min(22, Math.floor(zn)));
+    if (Math.abs(s) > 90 || Math.abs(n) > 90 || Math.abs(w) > 180 || Math.abs(e) > 180) throw new HttpErr(400, "Koordinatalar noto'g'ri");
+    if (!(s < n) || !(w < e)) throw new HttpErr(400, "bbox noto'g'ri: s<n va w<e bo'lishi kerak");
+    if (n < REGION.s || s > REGION.n || e < REGION.w || w > REGION.e) throw new HttpErr(400, "Bu hudud qo'llab-quvvatlanmaydi (faqat O'rta Osiyo)");
+    if (n - s > MAX_SPAN + 1e-6 || e - w > MAX_SPAN + 1e-6) throw new HttpErr(400, `bbox juda katta (har tomoni ko'pi bilan ${MAX_SPAN}°)`);
+    s = Math.max(s, REGION.s); n = Math.min(n, REGION.n); w = Math.max(w, REGION.w); e = Math.min(e, REGION.e);
+    if (n - s < MIN_SPAN) { const c = (s + n) / 2; s = c - MIN_SPAN / 2; n = c + MIN_SPAN / 2; }
+    if (e - w < MIN_SPAN) { const c = (w + e) / 2; w = c - MIN_SPAN / 2; e = c + MIN_SPAN / 2; }
+
+    // sath: zoom bo'yicha, lekin bbox juda katta bo'lsa pastroq (Overpass yuki cheklanadi)
+    const span = Math.max(n - s, e - w);
+    const t = Math.min(tierOfZoom(z), span <= 0.04 + 1e-6 ? 4 : span <= 0.08 + 1e-6 ? 3 : 2);
+    // to'r qadami: bbox 2x2 bo'lakdan oshmasin
+    const st = STEPS.find(v => v >= Math.ceil(span * 1e5 - 1e-6)) || STEPS[STEPS.length - 1];
+    const i0 = Math.floor(U5(s) / st), i1 = Math.floor((U5(n) - 1) / st), j0 = Math.floor(U5(w) / st), j1 = Math.floor((U5(e) - 1) / st);
+    const cells = [];
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) cells.push({ t, st, i, j, s: i * st / 1e5, w: j * st / 1e5, n: (i + 1) * st / 1e5, e: (j + 1) * st / 1e5, key: `${t}/${st}/${i}/${j}` });
+    if (cells.length > 4) throw new HttpErr(400, 'bbox juda katta');
+
+    // 1) keshdan, 2) yetishmaganlarini Overpass'dan (parallel 2 ta)
+    const got = await mapPool(cells, 2, c => cellFromCache(url, c, c.key));
+    const missing = cells.filter((_, i) => !got[i]);
+    if (missing.length && !rlTake(user.id, missing.length)) throw new HttpErr(429, "So'rovlar juda ko'p, birozdan so'ng urinib ko'ring", { 'retry-after': '30' });
+    await mapPool(missing, 2, async c => { const r = await cellFromUpstream(env, ctx, url, c, c.key); got[cells.indexOf(c)] = r; });
+
+    // bo'laklarni birlashtirish (id bo'yicha dedupe), oynaga kesish
+    const U = { s: cells[0].s, w: cells[0].w, n: cells[cells.length - 1].n, e: cells[cells.length - 1].e };
+    const pad = Math.max(n - s, e - w) * 0.1;
+    const win = [Math.max(s - pad, U.s, REGION.s), Math.max(w - pad, U.w, REGION.w), Math.min(n + pad, U.n, REGION.n), Math.min(e + pad, U.e, REGION.e)];
+    const seen = new Set(), items = [];
+    for (const { cell } of got) {
+      for (const r of cell.roads) {
+        if (seen.has(r.i)) continue; seen.add(r.i);
+        if (!touches(extent(r.p), win)) continue;
+        for (const p of clipLine(r.p, win)) items.push({ prio: ROAD_RANK[r.c], kind: 0, len: p.length, str: JSON.stringify({ c: r.c, n: r.n, p }), rank: ROAD_RANK[r.c] });
+      }
+      for (const [list, kind, prio] of [[cell.water, 1, 2.5], [cell.parks, 2, 4.5]]) {
+        for (const r of list) {
+          if (seen.has(r.i)) continue; seen.add(r.i);
+          if (!touches(extent(r.p), win)) continue;
+          items.push({ prio, kind, len: r.p.length, str: JSON.stringify(r.p) });
+        }
+      }
+    }
+    // hajm limiti: muhimlik tartibida (magistral -> ... -> yo'lak), bir xil sinfda uzunroqlari oldin
+    items.sort((a, b) => a.prio - b.prio || b.len - a.len);
+    const budget = MAX_BYTES - 400; let bytes = 0, cut = Infinity, trunc = false;
+    const keep = [];
+    for (const it of items) {
+      if (it.prio > cut) break;
+      const sz = utf8len(it.str) + 1;
+      if (bytes + sz > budget) { trunc = true; cut = it.prio; continue; }
+      bytes += sz; keep.push(it);
+    }
+    const roads = keep.filter(i => i.kind === 0).sort((a, b) => b.rank - a.rank); // chizish tartibi: mayda yo'llar birinchi, magistral oxirgi (ustida)
+    const water = keep.filter(i => i.kind === 1), parks = keep.filter(i => i.kind === 2);
+    const bbox = [r5(win[0]), r5(win[1]), r5(win[2]), r5(win[3])];
+    const out = `{"v":1,"bbox":[${bbox.join(',')}],"roads":[${roads.map(i => i.str).join(',')}],"water":[${water.map(i => i.str).join(',')}],"parks":[${parks.map(i => i.str).join(',')}],"z":${z},"t":${t}${trunc ? ',"trunc":true' : ''}}`;
+    const hits = got.filter(g => g.via !== 'up').length;
+    return new Response(out, { status: 200, headers: {
+      'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, max-age=600',
+      'x-roads-cells': String(cells.length), 'x-roads-hit': String(hits), 'x-roads-cache': hits === cells.length ? 'HIT' : hits ? 'PARTIAL' : 'MISS',
+      'x-roads-bytes': String(utf8len(out)), 'x-roads-src': got.map(g => g.via).join(','),
+    } });
+  } catch (err) {
+    if (err instanceof HttpErr) return errRes(err.status, err.message, err.extra);
+    console.log('roads error', err && err.message);
+    return errRes(500, 'Server xatosi');
+  }
 }
 
 /* ---------- kirish nuqtasi ---------- */
@@ -703,8 +1109,8 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     try {
-      if (url.pathname.startsWith('/tiles/')) return await tileRoute(req, url, ctx);
-      if (url.pathname.startsWith('/api/')) return await api(req, env, url);
+      if (url.pathname.startsWith('/tiles/')) return await tileRoute(req, url, ctx, env);
+      if (url.pathname.startsWith('/api/')) return await api(req, env, url, ctx);
       if (url.pathname.startsWith('/gal/')) {
         const r = await one(env, 'SELECT data FROM gallery WHERE id=?', +url.pathname.slice(5));
         if (!r) return new Response('yo\'q', { status: 404 });

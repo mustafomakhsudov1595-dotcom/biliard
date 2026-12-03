@@ -1,43 +1,143 @@
-/* ---------- PROFILE / BARBER ---------- */
-function profSeg(cur){return S.me&&S.me.barber?`<div class="seg"><button class="${cur==='me'?'on':''}" onclick="S.pseg='me';Profile()">👤 Profil</button><button class="${cur==='panel'?'on':''}" onclick="S.pseg='panel';Profile()">💈 Panel</button></div>`:''}
-async function saveProf(){const p=S.prof;try{await api('/profile',{phone:p.phone,notify:p.notify});try{localStorage.setItem('phone',p.phone||'')}catch(e){}}catch(e){toast(e.message)}}
+/* =====================================================================
+   PROFIL — "Obsidian & Gold". Prefiks: `pf-`.
+   Profile() · FavP() · saveProf() · profSeg(cur) · openBotAI()
+   profSeg() barber paneli (barber.js) tomonidan ham chaqiriladi — `.pf-seg` CSS i global.
+   ===================================================================== */
+Object.assign(ICONS,{
+ 'pf-sliders':'<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+ 'pf-warn':'<path d="m10.29 3.86-8.18 14.14A2 2 0 0 0 3.82 21h16.36a2 2 0 0 0 1.71-3l-8.18-14.14a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/>',
+ 'pf-card':'<rect x="2" y="5" width="20" height="14" rx="3"/><circle cx="8.5" cy="11" r="2"/><path d="M5.5 16c.6-1.5 1.7-2 3-2s2.4.5 3 2M14 10h4M14 14h3"/>'
+});
+Object.assign(RU,{
+ 'Mening profilim':'Мой профиль',"Ro'yxatdan o'tgan":'Зарегистрирован','Ism':'Имя','Telegram profilingizdan':'Из вашего профиля Telegram',
+ 'Bronlarda avtomatik to\'ldiriladi':'Подставляется при записи','Saqlandi':'Сохранено','Sozlamalar':'Настройки',
+ "Bron oldidan va qayta yozilish eslatmalari":'Напоминания перед записью и о повторной записи',
+ 'Sizda':'У вас','ta kelgusi bron':'предстоящих записей',"Ko'rish":'Смотреть','Panel':'Панель','Profil yuklanmadi':'Не удалось загрузить профиль',
+ 'AI stilist':'AI-стилист','Telegram bot':'Telegram-бот','Botda: selfi yuboring yoki savol bering':'В боте: отправьте селфи или задайте вопрос','Botni ochish':'Открыть бота',
+ "Ro'yxatdan o'ting, joylashuvingizni belgilang — yaqin atrofdagi mijozlar sizni topib, onlayn bron qilishadi.":'Зарегистрируйтесь и отметьте местоположение — клиенты рядом найдут вас и запишутся онлайн.',
+ 'Onlayn bronlar':'Онлайн-записи',"Xaritada ko'rinish":'Видимость на карте','Mijozlarga eslatma':'Напоминания клиентам',
+ "Hisob va barcha ma'lumotlar o'chiriladi":'Аккаунт и все данные будут удалены','Mening hisobim':'Мой аккаунт',
+ "Hali sevimli barber yo'q":'Избранных барберов пока нет',"Barber kartasidagi yurakchani bosing":'Нажмите на сердечко в карточке барбера',
+ "Barberlarni ko'rish":'Смотреть барберов','Yangi':'Новый'
+});
+
+const pfIni=p=>esc(((p.name||'?').trim()[0]||'?').toUpperCase());
+const pfDate=s=>s.split('-').reverse().join('.');
+const pfLive=()=>!!app.querySelector('.pf-sk,.pf');
+const pfPut=html=>{const pg=app.querySelector('.page');if(pg)pg.innerHTML=html};
+
+/* ---------- Barber paneli bilan umumiy segment (Profil | Panel) ---------- */
+function profSeg(cur){
+  return S.me&&S.me.barber?`<div class="pf-seg" style="--i:${cur==='panel'?1:0};--f:${cur==='panel'?0:1}"><i class="pf-ind"></i><button class="${cur==='me'?'on':''}" onclick="S.pseg='me';Profile()">${icon('user',18)}<span>Profil</span></button><button class="${cur==='panel'?'on':''}" onclick="S.pseg='panel';Profile()">${icon('scissors',18)}<span>Panel</span></button></div>`:'';
+}
+async function saveProf(){
+  const p=S.prof;
+  try{await api('/profile',{phone:p.phone,notify:p.notify});p._saved=p.phone;try{localStorage.setItem('phone',p.phone||'')}catch(e){}return true}
+  catch(e){toast(e.message,'err');if(p._saved!=null)p.phone=p._saved;return false}
+}
 function openBotAI(){const u=`https://t.me/${BOT}?start=ai`;if(tg){tg.openTelegramLink(u);setTimeout(()=>{try{tg.close()}catch(e){}},400)}else window.open(u)}
+
+/* ---------- skeleton / xato ---------- */
+const pfSkel=()=>`<div class="pf-sk"><div class="pf-sk-top"></div><div class="pf-sk-hero"><i class="a"></i><i class="b"></i><i class="c"></i></div><div class="pf-sk-st"><i></i><i></i><i></i></div><div class="pf-sk-bl"></div><div class="pf-sk-bl s"></div></div>`;
+const pfErr=(m,fn)=>`<div class="pf pf-pad"><div class="pf-empty err"><div class="pf-eic">${icon('info',34)}</div><h3>Profil yuklanmadi</h3><p>${esc(m||'Xatolik')}</p><button class="btn sec" onclick="${fn||'Profile()'}">${icon('refresh',18)}<span>Qayta urinish</span></button></div></div>`;
+
+/* ---------- PROFIL ---------- */
 async function Profile(){
-  setPage('<div class="sk" style="margin-top:20px"></div>');
-  try{S.me=await api('/me')}catch(e){return setPage(`<div class="center">${esc(e.message)}</div>`)}
+  setPage(pfSkel());
+  try{S.me=await api('/me')}catch(e){return pfLive()?pfPut(pfErr(e.message)):0}
+  if(!pfLive())return;
   if(S.me.barber&&S.pseg==='panel')return BarberDash();
-  let p;try{p=S.prof=await api('/profile')}catch(e){return setPage(`<div class="center">${esc(e.message)}</div>`)}
-  const b=S.me.barber,ini=(p.name||'?')[0].toUpperCase();
-  setPage(`<h1 class="large">Profil</h1>${profSeg('me')}
-  <div class="card rise" style="cursor:default;padding:20px;text-align:center;background:linear-gradient(160deg,var(--card),var(--bg))">
-    <div style="width:92px;height:92px;border-radius:50%;margin:0 auto 12px;background:${p.photo?`url('${esc(p.photo)}') center/cover,`:''}linear-gradient(135deg,#5e5ce6,#ff375f);color:#fff;font-size:38px;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 26px rgba(94,92,230,.35)">${p.photo?'':esc(ini)}</div>
-    <div style="font-size:22px;font-weight:700">${esc(p.name||'Foydalanuvchi')}</div>
-    <div class="muted">${p.username?'@'+esc(p.username):'ID '+p.id}${b?' · <span style="color:var(--blue)">💈 Barber</span>':''}</div>
-    ${p.since?`<div class="muted" style="font-size:13px;margin-top:2px">Ro'yxatdan o'tgan: ${p.since.split('-').reverse().join('.')}</div>`:''}</div>
-  <div class="stat rise" style="animation-delay:.08s"><div onclick="go('bookings')"><b>${p.total}</b><span class="muted">bronlar</span></div><div><b>${p.done}</b><span class="muted">bajarilgan</span></div><div onclick="push(()=>FavP())"><b>${p.favs}</b><span class="muted">sevimli</span></div></div>
-  ${p.upcoming?`<div class="list rise" style="margin-bottom:6px;animation-delay:.12s"><div class="li" onclick="go('bookings')"><span style="font-size:22px">⏰</span><div class="grow"><b>${p.upcoming} ta kelgusi bron</b><div class="muted" style="font-size:14px">Ko'rish</div></div><span class="muted">›</span></div></div>`:''}
-  <h2>Ma'lumotlarim</h2><div class="list rise" style="animation-delay:.16s"><div class="field"><label>Telefon raqam (bronlarda avtomatik to'ldiriladi)</label><input id="pp" type="tel" inputmode="tel" placeholder="+998 90 123 45 67" value="${esc(p.phone)}"></div>
-    <div class="li"><div class="grow">Eslatmalar<div class="muted" style="font-size:13px">Bron oldidan va qayta yozilish eslatmalari</div></div><div class="sw ${p.notify?'on':''}" id="pn"></div></div></div>
-  <h2>Tezkor</h2><div class="list tools rise" style="animation-delay:.2s">
-    <div class="li" onclick="push(()=>FavP())"><span style="font-size:22px">❤️</span><div class="grow">Sevimli barberlar</div><span class="muted">›</span></div>
-    <div class="li" onclick="go('bookings')"><span style="font-size:22px">📅</span><div class="grow">Bronlarim va tarix</div><span class="muted">›</span></div>
-    <div class="li" onclick="go('top')"><span style="font-size:22px">🏆</span><div class="grow">Barberlar reytingi</div><span class="muted">›</span></div>
-    <div class="li" onclick="openBotAI()"><span style="font-size:22px">✨</span><div class="grow">AI Stilist<div class="muted" style="font-size:13px">Botda: selfi yuboring yoki savol bering</div></div><span class="muted">›</span></div>
-    ${b?`<div class="li" onclick="S.pseg='panel';Profile()"><span style="font-size:22px">💈</span><div class="grow">Barber paneliga o'tish</div><span class="muted">›</span></div>`:''}</div>
-  ${b?'':`<div class="card rise" style="cursor:default;padding:20px;text-align:center;animation-delay:.24s"><div style="font-size:40px">✂️</div><b style="font-size:19px">Siz barbermisiz?</b><p class="muted" style="margin:6px 0 12px">Ro'yxatdan o'ting, joylashuvingizni belgilang — yaqin atrofdagi mijozlar sizni topib, onlayn bron qilishadi.</p><button class="btn" onclick="push(()=>BarberForm())">Barber sifatida qo'shilish</button></div>`}
-  ${foot()}
-  <div class="wrap"><button class="btn red" id="pd">🗑 Hisobni o'chirish</button></div><div style="height:24px"></div>`);
-  $('#pp').onchange=e=>{p.phone=e.target.value.trim();saveProf().then(()=>toast('Saqlandi ✅'))};
-  $('#pn').onclick=e=>{p.notify=!p.notify;e.currentTarget.classList.toggle('on',p.notify);haptic();saveProf()};
+  let p;try{p=S.prof=await api('/profile')}catch(e){return pfLive()?pfPut(pfErr(e.message)):0}
+  if(!pfLive())return;
+  p._saved=p.phone;
+  const b=S.me.barber,uname=p.username?'@'+esc(p.username):'ID '+esc(p.id);
+  const ph0=p.photo?`style="background-image:url('${esc(p.photo)}'),linear-gradient(135deg,#f6c453,#ff6a3d 55%,#7c5cff)"`:'';
+  const li=(ic,cls,body,tail,attr)=>`<div class="pf-li" ${attr||''}><span class="pf-ci ${cls}">${icon(ic,19)}</span>${body}${tail||''}</div>`;
+  pfPut(`<div class="pf">
+  <div class="pf-pad pf-top">${profSeg('me')}</div>
+  <section class="pf-hero rise"><i class="pf-aura a"></i><i class="pf-aura b"></i><i class="pf-stripes"></i>
+    <div class="pf-ava"><i class="pf-ring"></i><div class="pf-ph" ${ph0}>${p.photo?'':pfIni(p)}</div><span class="pf-tgb">${icon('telegram',13)}</span></div>
+    <div class="pf-name">${esc(p.name||'Foydalanuvchi')}</div>
+    <div class="pf-meta"><span class="pf-chip">${icon('telegram',14)}<span>${uname}</span></span>${b?`<span class="pf-chip gold">${icon('scissors',14)}<span>Barber</span></span>`:''}</div>
+    ${p.since?`<div class="pf-since">${icon('calendar',14)}<span>Ro'yxatdan o'tgan</span><b>${pfDate(p.since)}</b></div>`:''}</section>
+
+  <div class="pf-stats rise" style="--i:1">
+    <button class="pf-st" onclick="S.seg='up';go('bookings')"><span class="pf-st-ic">${icon('calendar-check',18)}</span><b data-to="${+p.total||0}">${+p.total||0}</b><small>bronlar</small></button>
+    <button class="pf-st" onclick="S.seg='past';go('bookings')"><span class="pf-st-ic g">${icon('check',18)}</span><b data-to="${+p.done||0}">${+p.done||0}</b><small>bajarilgan</small></button>
+    <button class="pf-st" onclick="push(()=>FavP())"><span class="pf-st-ic r">${icon('heart',18)}</span><b data-to="${+p.favs||0}">${+p.favs||0}</b><small>sevimli</small></button></div>
+
+  ${p.upcoming?`<button class="pf-up rise" style="--i:2" onclick="S.seg='up';go('bookings')"><span class="pf-up-ic">${icon('bell',20)}</span><span class="pf-up-t"><span>Sizda</span> <b>${+p.upcoming}</b> <span>ta kelgusi bron</span><small>Ko'rish</small></span><span class="pf-go">${icon('chevron-right',20)}</span></button>`:''}
+
+  <div class="pf-gh rise" style="--i:2"><span>Tezkor</span></div>
+  <div class="pf-tiles rise" style="--i:3">
+    <button class="pf-tile t1" onclick="push(()=>FavP())"><span class="pf-tile-ic">${icon('heart',22)}</span><b>Sevimli barberlar</b></button>
+    <button class="pf-tile t2" onclick="go('bookings')"><span class="pf-tile-ic">${icon('calendar',22)}</span><b>Bronlarim va tarix</b></button>
+    <button class="pf-tile t3" onclick="go('top')"><span class="pf-tile-ic">${icon('trophy',22)}</span><b>Barberlar reytingi</b></button></div>
+
+  <div class="pf-ai rise" style="--i:4" role="button" tabindex="0" onclick="openBotAI()"><i class="pf-ai-bd"></i>
+    <div class="pf-ai-in"><div class="pf-ai-top"><div class="pf-ai-ic">${icon('bot',28)}<span class="pf-ai-sp s1">${icon('sparkles',14)}</span><span class="pf-ai-sp s2">${icon('star-fill',9)}</span></div>
+      <div class="pf-ai-t"><span class="pf-ai-tag">${icon('telegram',12)}<span>Telegram bot</span></span><b>AI stilist</b></div></div>
+      <p>Botda: selfi yuboring yoki savol bering</p>
+      <div class="pf-ai-btn">${icon('telegram',18)}<span>Botni ochish</span>${icon('arrow-right',18)}</div></div></div>
+
+  ${b?`<div class="pf-bp rise" style="--i:5" onclick="S.pseg='panel';Profile()"><div class="pf-bp-av" ${ph(b)}>${initial(b)}</div><div class="pf-bp-t"><span class="eyebrow">Barber</span><b>Barber paneliga o'tish</b><small>${esc(b.shop||b.name||'')}</small></div><span class="pf-go">${icon('arrow-right',20)}</span></div>`
+   :`<div class="pf-cta rise" style="--i:5"><div class="pf-cta-h"><div class="pf-pole"><i></i></div><div><b>Siz barbermisiz?</b><p>Ro'yxatdan o'ting, joylashuvingizni belgilang — yaqin atrofdagi mijozlar sizni topib, onlayn bron qilishadi.</p></div></div>
+      <ul><li>${icon('check',15)}<span>Onlayn bronlar</span></li><li>${icon('check',15)}<span>Xaritada ko'rinish</span></li><li>${icon('check',15)}<span>Mijozlarga eslatma</span></li></ul>
+      <button class="btn" onclick="push(()=>BarberForm())">${icon('plus',19)}<span>Barber sifatida qo'shilish</span></button></div>`}
+
+  <div class="pf-gh rise" style="--i:6"><span>Ma'lumotlarim</span></div>
+  <div class="pf-list rise" style="--i:6">
+    ${li('user','c-violet',`<div class="pf-lt"><small>Ism</small><b>${esc(p.name||'Foydalanuvchi')}</b></div>`,`<span class="pf-lock">${icon('lock',13)}<span>Telegram</span></span>`)}
+    <label class="pf-li pf-fld" id="pf-ph"><span class="pf-ci c-teal">${icon('phone',19)}</span><div class="pf-lt"><small>Telefon raqam</small><input id="pp" type="tel" inputmode="tel" autocomplete="tel" placeholder="+998 90 123 45 67" value="${esc(p.phone)}"></div><span class="pf-ok">${icon('check',16)}</span></label></div>
+  <div class="pf-hint">${icon('info',14)}<span>Bronlarda avtomatik to'ldiriladi</span></div>
+
+  <div class="pf-gh rise" style="--i:7"><span>Sozlamalar</span></div>
+  <div class="pf-list rise" style="--i:7">
+    ${li('bell','c-gold',`<div class="pf-lt"><b>Eslatmalar</b><small>Bron oldidan va qayta yozilish eslatmalari</small></div>`,`<div class="sw ${p.notify?'on':''}" id="pn" role="switch" aria-checked="${!!p.notify}" tabindex="0"></div>`)}</div>
+
+  <div class="pf-gh rise pf-foot-h" style="--i:8"><span>Til</span><span class="pf-sl">/</span><span>Язык</span></div><div class="pf-foot rise" style="--i:8">${foot()}</div>
+
+  <div class="pf-danger rise" style="--i:8"><div class="pf-gh"><span>Mening hisobim</span></div><button class="btn red" id="pd">${icon('trash',18)}<span>Hisobni o'chirish</span></button><p>${icon('pf-warn',14)}<span>Hisob va barcha ma'lumotlar o'chiriladi</span></p></div>
+  <div style="height:24px"></div></div>`);
+
+  /* raqamlar */
+  app.querySelectorAll('.pf-st b').forEach(e=>countUp(e,+e.dataset.to,1000));
+  /* telefon */
+  const row=$('#pf-ph'),inp=$('#pp');
+  inp.oninput=()=>row.classList.remove('err','ok');
+  inp.onchange=async e=>{p.phone=e.target.value.trim();const ok=await saveProf();row.classList.toggle('err',!ok);row.classList.toggle('ok',ok);if(ok){toast('Saqlandi');setTimeout(()=>row.classList.remove('ok'),2200)}};
+  /* eslatmalar */
+  const sw=$('#pn'),tgl=()=>{p.notify=!p.notify;sw.classList.toggle('on',p.notify);sw.setAttribute('aria-checked',!!p.notify);haptic();saveProf()};
+  sw.onclick=tgl;sw.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();tgl()}};
+  $('.pf-ai').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openBotAI()}};
+  /* hisobni o'chirish */
   $('#pd').onclick=async()=>{const q='Hisobingiz va barcha ma\'lumotlaringiz o\'chiriladi, faol bronlar bekor qilinadi. Davom etasizmi?';const ok=tg?.showConfirm?await new Promise(r=>tg.showConfirm(q,r)):confirm(q);if(!ok)return;
-    try{await api('/profile/delete',{confirm:true});S.me=null;S.prof=null;S.favs=new Set();toast("Hisob o'chirildi");go('home')}catch(e){toast(e.message)}};
+    try{await api('/profile/delete',{confirm:true});S.me=null;S.prof=null;S.favs=new Set();toast("Hisob o'chirildi");go('home')}catch(e){toast(e.message,'err')}};
+}
+
+/* ---------- SEVIMLILAR ---------- */
+const pfFavEmpty=()=>`<div class="pf-empty rise"><div class="pf-eic">${icon('heart',36)}<i></i></div><h3>Hali sevimli barber yo'q</h3><p>Barber kartasidagi yurakchani bosing</p><button class="btn" onclick="go('home')">${icon('search',18)}<span>Barberlarni ko'rish</span></button></div>`;
+async function pfUnfav(id,btn){
+  haptic('medium');btn.disabled=true;
+  try{
+    const r=await api('/favorites',{barber:id});
+    if(r.fav){S.favs.add(id);btn.disabled=false;return}
+    S.favs.delete(id);
+    const row=btn.closest('.pf-fr');row.style.height=row.offsetHeight+'px';row.classList.add('out');
+    setTimeout(()=>{row.remove();const n=document.querySelectorAll('.pf-fr').length,c=$('#pf-fc');
+      if(c)c.textContent=n;if(!n){const l=$('#pf-fl');if(l)l.innerHTML=pfFavEmpty();const h=$('.pf-fcount');if(h)h.remove()}},420);
+  }catch(e){btn.disabled=false;toast(e.message,'err')}
 }
 async function FavP(){
-  setPage('<div class="sk" style="margin-top:20px"></div>',navbar('Sevimlilar'));
+  setPage(`<div class="pf pf-pad"><div class="pf-fsk"><i></i><i></i><i></i></div></div>`,navbar('Sevimlilar'));
+  const put=html=>{const pg=app.querySelector('.page');if(pg&&pg.querySelector('.pf-fsk'))pg.innerHTML=navbar('Sevimlilar')+html};
   try{
     const p=new URLSearchParams();if(S.loc){p.set('lat',S.loc.lat);p.set('lng',S.loc.lng)}
     const [all,ids]=await Promise.all([api('/barbers?'+p),api('/favorites')]);S.favs=new Set(ids);
     const rows=all.filter(b=>S.favs.has(b.id));
-    setPage(`<h1 class="large" style="font-size:28px">Sevimli barberlar</h1>${rows.length?`<div class="list">${rows.map(b=>`<div class="li rise" onclick="push(()=>Detail(${b.id}))"><div class="avs" ${ph(b)}>${initial(b)}</div><div class="grow"><b>${esc(b.name)}</b><div class="muted" style="font-size:14px">${esc(b.shop||'')}${b.distance!=null?' · '+dist(b.distance):''}</div></div><div style="text-align:right">${stars(b.rating)}<div class="muted" style="font-size:13px">${b.rating||'—'}</div></div></div>`).join('')}</div>`:`<div class="center"><div class="big">🤍</div><p>Hali sevimli barber yo'q.<br>Barber kartasidagi yurakchani bosing.</p></div>`}`,navbar('Sevimlilar'));
-  }catch(e){setPage(`<div class="center">${esc(e.message)}</div>`,navbar('Sevimlilar'))}
+    put(`<div class="pf"><div class="pf-fhd"><div><span class="eyebrow">Sevimlilar</span><h1>Sevimli barberlar</h1></div>${rows.length?`<span class="pf-fcount"><span class="pf-fi-ic">${icon('heart-fill',14)}</span><b id="pf-fc">${rows.length}</b></span>`:''}</div>
+      <div id="pf-fl">${rows.length?rows.map((b,i)=>`<div class="pf-fr rise" style="--i:${Math.min(i,8)}" onclick="push(()=>Detail(${b.id}))"><div class="pf-fa" ${ph(b)}>${initial(b)}</div>
+        <div class="pf-fb"><b>${esc(b.name)}</b><small>${icon('pin',13)}<span>${esc(b.shop||'')}${b.distance!=null?(b.shop?' · ':'')+dist(b.distance):''}</span></small><span class="pf-fs">${b.rating?`${icon('star-fill',14)}<b>${(+b.rating).toFixed(1)}</b>`:`<em>Yangi</em>`}</span></div>
+        <button class="pf-fx" aria-label="Sevimlilardan olib tashlash" onclick="event.stopPropagation();pfUnfav(${b.id},this)">${icon('heart-fill',21)}</button></div>`).join(''):pfFavEmpty()}</div></div>`);
+  }catch(e){put(pfErr(e.message,'FavP()'))}
 }
