@@ -1,0 +1,12 @@
+import { createHmac } from "node:crypto";
+import { verifyInitData } from "./src/tg.js";
+const tok="123:TEST", auth=Math.floor(Date.now()/1000);
+const p=new URLSearchParams({auth_date:String(auth),user:JSON.stringify({id:1,first_name:"A"}),query_id:"q"});
+const chk=[...p.entries()].sort(([a],[b])=>a<b?-1:1).map(([k,v])=>`${k}=${v}`).join("\n");
+const sec=createHmac("sha256","WebAppData").update(tok).digest();
+p.set("hash",createHmac("sha256",sec).update(chk).digest("hex"));
+const good=await verifyInitData(p.toString(),tok);
+const bad=await verifyInitData(p.toString().replace("A","B"),tok);
+const old=await verifyInitData(p.toString(),tok,3600,Date.now()+7200e3);
+const wrong=await verifyInitData(p.toString(),"999:X");
+console.log(good?.id===1, bad===null, old===null, wrong===null);

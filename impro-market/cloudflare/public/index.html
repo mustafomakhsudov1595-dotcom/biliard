@@ -1,0 +1,27 @@
+<!doctype html><html lang="uz"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>IMPRO MARKET</title><link rel="icon" href="/logo.png">
+<link rel="stylesheet" href="/tokens.css">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+body{margin:0;font-family:var(--im-font);background:var(--im-surface);color:var(--im-graphite);padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
+main{max-width:480px;margin:0 auto;padding:var(--im-space-3) 0}
+img.logo{width:100%;border-radius:var(--im-radius-lg)}
+.card{background:var(--im-white);border-radius:var(--im-radius-md);box-shadow:var(--im-shadow-1);padding:var(--im-space-2);margin-top:var(--im-space-2)}
+.muted{color:var(--im-text-muted)} .ok{color:var(--im-success)} .err{color:var(--im-danger)}
+</style></head><body><main>
+<img class="logo" src="/logo.png" alt="IMPRO MARKET — Sizning tanlovingiz. Bizning imkoniyatimiz.">
+<section class="card" aria-live="polite"><strong>Hisob</strong><p id="status" class="muted">Tekshirilmoqda…</p></section>
+<section class="card"><strong>Katalog</strong><p class="muted">Katalog hali ishga tushirilmagan (Phase 2). Bu sahifa — Mini App qobig‘i va Telegram kirishi.</p></section>
+</main><script>
+const tg=window.Telegram?.WebApp,s=document.getElementById("status");
+(async()=>{
+ if(!tg||!tg.initData){s.textContent="Telegram ichida oching: kirish uchun imzolangan ma’lumot kerak.";return}
+ tg.ready();tg.expand();
+ try{const r=await fetch("/api/auth/telegram",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({initData:tg.initData})});
+  const d=await r.json();
+  if(r.ok){s.className="ok";s.textContent="Salom, "+d.user.first_name+"! Telegram orqali tasdiqlandi."}
+  else{s.className="err";s.textContent=d.error==="bot_not_configured"?"Bot hali ulanmagan.":"Tasdiqlash muvaffaqiyatsiz."}
+ }catch{s.className="err";s.textContent="Tarmoq xatosi."}
+})();
+</script></body></html>
