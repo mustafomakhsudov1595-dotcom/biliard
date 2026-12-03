@@ -335,7 +335,7 @@ const avoidFor = (ht, hl, hd) => new Set([...(hd === 'thin' ? ['pomp', 'quiff'] 
 const pickKey = (txt, obj, def) => { const t = String(txt || '').toLowerCase(); for (const k of Object.keys(obj)) if (t.includes(k)) return k; return def; };
 async function analyzeFaceCF(env, img, l) {
   const ru = l === 'ru', I = ru ? 1 : 0;
-  const sys = 'You classify a selfie. Answer with ONE line of JSON only, no explanation. Format example: {"face_visible":true,"gender":"male","face_shape":"oval","hair_type":"straight","hair_length":"short","hair_density":"medium","facial_hair":"none"} . Allowed values: gender male|female; face_shape oval|round|square|rectangle|heart|diamond|triangle; hair_type straight|wavy|curly; hair_length short|medium|long; hair_density thin|medium|thick; facial_hair none|stubble|beard; face_visible true|false.';
+  const sys = 'You classify a selfie. Answer with ONE line of JSON only, no explanation. Format example: {"face_visible":true,"gender":"male","face_shape":"oval","hair_type":"straight","hair_length":"short","hair_density":"medium","facial_hair":"none","hair_color":"dark brown"} . Allowed values: hair_color black|dark brown|brown|light brown|blond|red|gray; gender male|female; face_shape oval|round|square|rectangle|heart|diamond|triangle; hair_type straight|wavy|curly; hair_length short|medium|long; hair_density thin|medium|thick; facial_hair none|stubble|beard; face_visible true|false.';
   let raw = '';
   for (let a = 0; a < 2 && !raw; a++) { try { raw = await claude(env, { system: sys, max: 200, messages: [{ role: 'user', content: [imgBlock(img), { type: 'text', text: 'Classify this face. JSON only.' }] }] }); } catch (e) { if (a) throw e; } }
   let j = {}; try { j = JSON.parse((raw.match(/\{[\s\S]*?\}/) || ['{}'])[0]); } catch { /* matn bo'yicha qidiramiz */ }
@@ -345,12 +345,13 @@ async function analyzeFaceCF(env, img, l) {
   const av = avoidFor(ht, hl, hd), keys = female ? ['bob', 'layers', 'pixie', 'lob'] : [...SHAPE_STY[shape].filter(k => !av.has(k)), ...SHAPE_STY[shape].filter(k => av.has(k))].slice(0, 4);
   const beard = ['stubble', 'beard'].includes(String(j.facial_hair).toLowerCase());
   const sn = SHAPE_NAME[shape][I];
+  const HC = pickKey(String(j.hair_color || '').replace('dark brown', 'darkbrown').replace('light brown', 'lightbrown'), { black: 1, darkbrown: 1, lightbrown: 1, brown: 1, blond: 1, red: 1, gray: 1 }, 'darkbrown').replace('darkbrown', 'dark brown').replace('lightbrown', 'light brown');
   return {
     usable: true, gender: female ? 'female' : 'male', face_shape: shape, face_shape_uz: sn, confidence: 0.6,
     hair: { type: HAIR_T[ht][I], length: HAIR_L[hl][I], density: HAIR_D[hd][I] },
     facial_hair: beard ? (ru ? 'есть' : 'bor') : (ru ? 'нет' : "yo'q"),
     summary_uz: ru ? `Форма лица: ${sn}. Волосы: ${HAIR_T[ht][1]}, ${HAIR_L[hl][1]}, ${HAIR_D[hd][1]}. Ниже стили, которые лучше всего сбалансируют ваши пропорции.` : `Yuz shakli: ${sn}. Soch: ${HAIR_T[ht][0]}, ${HAIR_L[hl][0]}, ${HAIR_D[hd][0]}. Quyida yuz nisbatlaringizni eng yaxshi muvozanatlaydigan uslublar.`,
-    styles: keys.map(k => ({ name_uz: STY[k][I], why_uz: STY[k][3 + I], edit_prompt_en: STY[k][2] + (beard ? ', keep the beard unchanged' : '') })),
+    styles: keys.map(k => ({ name_uz: STY[k][I], why_uz: STY[k][3 + I], edit_prompt_en: STY[k][2] + `, natural uniform ${HC} hair color exactly like the original, no highlights, no streaks, no dye` + (beard ? ', keep the beard unchanged' : '') })),
   };
 }
 async function analyzeFace(env, img, l) {
@@ -375,7 +376,7 @@ async function cfEditFlux(env, model, img, prompt, w, h) {
 }
 async function genStyleCF(env, img, style, size) {
   const [W, H] = (size || '1024x1536').split('x').map(Number), sc = 1024 / Math.max(W, H), w = Math.round(W * sc / 16) * 16, h = Math.round(H * sc / 16) * 16;
-  const prompt = `Photo edit. Change ONLY the hair on the head to: ${style}. Everything else must stay exactly identical to the input photo: the face and its exact shape, jawline, chin, cheeks, forehead, ears, nose, eyes, eyebrows, lips, skin texture and blemishes, facial hair, expression, head angle, neck, clothing, background and lighting. Do not beautify, slim, smooth or reshape the face; do not change age or skin tone. The result must look like an unedited real photograph taken with the same camera, with natural hair strands and realistic hairline.`;
+  const prompt = `Photo edit. Change ONLY the hair on the head to: ${style}. Everything else must stay exactly identical to the input photo: the face and its exact shape, jawline, chin, cheeks, forehead, ears, nose, eyes, eyebrows, lips, skin texture and blemishes, facial hair, expression, head angle, neck, clothing, background and lighting. Do not beautify, slim, smooth or reshape the face; do not change age or skin tone. Keep the new haircut natural, moderate and wearable (not exaggerated, not glossy, no gel shine, matte finish), keep the same hair color, hair thickness and head size as the original, with a realistic hairline and fine natural hair strands. The result must look like an unedited real photograph taken with the same camera.`;
   const order = CF_IMG_OK ? [CF_IMG_OK] : CF_EDIT_MODELS; let last = null;
   for (const m of order) {
     try { const image = await cfEditFlux(env, m, img, prompt, w, h); CF_IMG_OK = m; return { image, verified: false, checked: false }; }
@@ -394,7 +395,7 @@ async function genStyle(env, img, style, size) {
     fd.append('image', new Blob([bytesOf(img)], { type: 'image/jpeg' }), 'photo.jpg');
     const r = await fetch('https://api.openai.com/v1/images/edits', { method: 'POST', headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}` }, body: fd });
     const j = await r.json();
-    if (!r.ok) { if (best) break; throw new Error(j.error?.message?.slice(0, 160) || 'Rasm yaratilmadi'); }
+    if (!r.ok) { if (best) break; try { return await genStyleCF(env, img, style, size); } catch (e2) { throw new Error(`OpenAI: ${(j.error?.message || 'xato').slice(0, 100)} | CF: ${String(e2.message).slice(0, 100)}`); } }
     const out = j.data[0].b64_json;
     let v = null;
     try {
@@ -1417,6 +1418,7 @@ async function roadsRoute(env, url, ctx, user) {
 }
 
 /* ---------- kirish nuqtasi ---------- */
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
