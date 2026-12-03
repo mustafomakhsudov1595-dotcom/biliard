@@ -25,6 +25,9 @@ const A = new Actor("admin"), C = new Actor("cust"), S = new Actor("sell"), F = 
 console.log("\n[1] Public pages");
 for (const p of ["/", "/catalog", "/catalog/telefon", "/search?q=samsung", "/cart", "/login", "/register", "/robots.txt", "/sitemap.xml", "/api/health", "/legal/offer"]) { const r = await ANON.req(p); ok(r.status === 200, `${p} → ${r.status}`); }
 ok((await ANON.req("/nonexistent-xyz")).status === 404, "404 page");
+{ const r = await ANON.req("/admin/"); ok(r.status === 301 && loc(r) === "/admin", "/admin/ → /admin (trailing slash)"); }
+{ const r = await ANON.req("/admin/panel"); ok(r.status === 302 && loc(r).includes("/admin/login"), "unknown admin path → login"); }
+{ const r = await ANON.req("/seller/"); ok(r.status === 301, "/seller/ → /seller"); }
 
 console.log("\n[2] Access control");
 for (const p of ["/admin/dashboard", "/admin/users", "/admin/finance"]) { const r = await ANON.req(p); ok([302, 303].includes(r.status) && loc(r).includes("/admin/login"), `anon ${p} → login redirect`); }

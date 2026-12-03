@@ -10,7 +10,8 @@ import type { Env } from "./lib/types";
 
 const app = newApp();
 app.use("*", async (c, next) => {
-  const p = new URL(c.req.url).pathname;
+  const u0 = new URL(c.req.url); const p = u0.pathname;
+  if (p.length > 1 && p.endsWith("/") && (c.req.method === "GET" || c.req.method === "HEAD")) return c.redirect(p.replace(/\/+$/, "") + u0.search, 301);
   if (p.startsWith("/api/v1/webhooks") || p.startsWith("/api/tg") || p === "/api/health") return next();
   // Static assets first (css/js/logo/favicon)
   if (/\.(css|js|png|svg|ico|webp|jpg|woff2?)$/.test(p) && !p.startsWith("/media/") && !p.startsWith("/img/ph/")) { const r = await c.env.ASSETS.fetch(c.req.raw); if (r.status !== 404) { const h2 = new Response(r.body, r); h2.headers.set("cache-control", p.startsWith("/img/p/") ? "public, max-age=31536000, immutable" : "public, max-age=3600"); return h2; } }
@@ -27,6 +28,12 @@ app.post("/api/tg/:secret", async (c) => {
   if (chat) await fetch(`https://api.telegram.org/bot${c.env.BOT_TOKEN}/sendMessage`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: chat, text: "IMPRO MARKET — Sizning tanlovingiz. Bizning imkoniyatimiz.", reply_markup: { inline_keyboard: [[{ text: "Marketni ochish", web_app: { url: new URL(c.req.url).origin } }]] } }) });
   return c.json({ ok: true });
 });
-app.notFound(async (c) => { if (!c.get("user") && !c.get("cart")) await context(c); return notFound(c); });
+app.notFound(async (c) => {
+  if (!c.get("user") && !c.get("cart")) await context(c);
+  const p = new URL(c.req.url).pathname;
+  if (c.req.method === "GET" && /^\/admin(\/|$)/.test(p)) return c.redirect(c.get("user")?.role === "admin" ? "/admin/dashboard" : "/admin/login", 302);
+  if (c.req.method === "GET" && /^\/seller(\/|$)/.test(p)) return c.redirect(c.get("user")?.role === "seller" ? "/seller/dashboard" : "/seller/login", 302);
+  return notFound(c);
+});
 app.onError(async (err, c) => { console.error("ERR", c.req.method, c.req.path, err?.stack ?? err); try { if (!c.get("cart")) await context(c); return render(c, { title: "Xatolik", noindex: true, body: h`<div class="empty"><div class="em">⚠️</div><h3>Xatolik yuz berdi</h3><p>Iltimos, qayta urinib ko'ring. Muammo davom etsa, yordamga yozing.</p><a class="btn" href="/support">Yordam</a></div>` }, 500); } catch { return c.text("Server error", 500); } });
 export default { fetch: app.fetch, scheduled: async (_e: unknown, env: Env) => { await expireOrders(env.DB); } };
