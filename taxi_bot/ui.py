@@ -9,9 +9,8 @@ import config
 
 LINE = "─────────────"
 UZ_TZ = timezone(timedelta(hours=5))
-RIDE_STEPS = ["route", "date", "slot", "pax", "from_d", "from_t", "to_d", "to_t", "phone", "note", "confirm"]
-PARCEL_STEPS = ["route", "date", "ptype", "from_d", "from_t", "to_d", "to_t", "what", "phone",
-                "rname", "rphone", "confirm"]
+RIDE_STEPS = ["route", "date", "slot", "pax", "from_d", "from_t", "to_d", "confirm"]
+PARCEL_STEPS = ["route", "date", "ptype", "from_d", "from_t", "to_d", "to_t", "what", "receiver", "confirm"]
 TITLES = {"seat": "🪑 Joy bron", "taxi": "🚖 Butun taxi", "parcel": "📦 Jo'natma"}
 
 
@@ -110,15 +109,14 @@ PROMPTS = {
     "slot": "🕒 <b>Jo'nash vaqti?</b>",
     "pax": "👥 <b>Necha kishi?</b>",
     "from_d": "📍 <b>Qayerdan olib ketamiz?</b>\nHududni tanlang:",
-    "from_t": "🏠 <b>Aniq manzil</b> — ko'cha, uy, mo'ljalni yozing\nyoki 📍 lokatsiya yuboring.",
+    "from_t": "🏠 <b>Aniq manzil</b>\nHaydovchi sizni topishi uchun: <b>📍 lokatsiya yuboring</b> (eng oson)\nyoki ko'cha, uy, mo'ljalni yozing.",
     "to_d": "🏁 <b>Qayerga borasiz?</b>\nHududni tanlang:",
-    "to_t": "🏠 <b>Borish manzili</b> — ko'cha, mo'ljal.",
+    "to_t": "🏠 <b>Yetkazish manzili</b> — ko'cha, uy, mo'ljalni yozing.",
     "phone": "📞 <b>Telefon raqamingiz?</b>\nPastdagi tugma orqali yuboring yoki yozing.",
     "note": "💬 <b>Izoh bormi?</b> (bagaj, bola, hayvon…)\nYozing yoki o'tkazib yuboring.",
     "ptype": "📦 <b>Jo'natma turi?</b>",
     "what": "📝 <b>Nima jo'natasiz?</b>\nQisqacha yozing (hujjat, kiyim, dori…).",
-    "rname": "🙋 <b>Qabul qiluvchi ismi?</b>",
-    "rphone": "📞 <b>Qabul qiluvchi telefoni?</b>\n<i>Masalan: +998 90 123 45 67</i>",
+    "receiver": "🙋 <b>Qabul qiluvchi</b> — ism va telefon <b>bitta xabarda</b>:\n<i>Masalan: Ali +998 90 123 45 67</i>",
     "confirm": "✅ <b>Hammasi to'g'rimi?</b>\nTasdiqlasangiz, operatorga yuboriladi.",
 }
 OPTIONAL = {"from_t", "to_t", "note"}
@@ -193,8 +191,6 @@ def card_kb(d, saved_phone=None) -> InlineKeyboardMarkup:
         b.button(text=f"📱 {saved_phone}", callback_data="s:phone:saved")
     elif s == "note":
         b.button(text="⏭ Izohsiz davom etish", callback_data="s:note:skip")
-    elif s in ("from_t", "to_t") and d["kind"] != "parcel":
-        b.button(text="⏭ Keyinroq aytaman", callback_data=f"s:{s}:skip")
     elif s == "confirm":
         b.button(text="✅ Tasdiqlash va yuborish", callback_data="ok")
     b.adjust(*sizes)

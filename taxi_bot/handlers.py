@@ -347,19 +347,21 @@ async def w_input(m: Message, state: FSMContext, bot: Bot):
     text = (m.text or "").strip()
     if s == "from_t" and m.location:
         d.update(from_lat=m.location.latitude, from_lon=m.location.longitude, from_t=None)
-    elif s in ("from_t", "to_t", "what", "rname", "note") and text:
-        key = {"what": "what", "rname": "rname", "note": "note"}.get(s, s)
-        d[key] = text[:200]
+    elif s in ("from_t", "to_t", "what") and text:
+        d[s] = text[:200]
         if s == "from_t":
             d["from_lat"] = d["from_lon"] = None
-    elif s in ("phone", "rphone") and (m.contact or text):
-        p = norm_phone(m.contact.phone_number if m.contact else text)
-        if not p:
-            d["err"] = "Raqam noto'g'ri. Namuna: +998 90 123 45 67"
+    elif s == "receiver" and (m.contact or text):
+        if m.contact:
+            name, p = m.contact.first_name, norm_phone(m.contact.phone_number)
+        else:
+            mt = re.search(r"\+?\d[\d\s\-()]{7,}", text)
+            p = norm_phone(mt.group()) if mt else None
+            name = (text[:mt.start()] + text[mt.end():]).strip(" ,.-") if mt else ""
+        if not p or not name:
+            d["err"] = "Ism va telefonni birga yozing. Namuna: Ali +998 90 123 45 67"
             return await show(bot, m.chat.id, state, d, fresh=True)
-        d[s] = p
-        if s == "phone":
-            db.set_phone(m.from_user.id, p)
+        d.update(rname=name[:60], rphone=p)
     else:
         return  # tugma kutilmoqda — yozilgan narsa e'tiborsiz
     advance(d)
