@@ -45,7 +45,7 @@
 .bk-sum-h{display:flex;align-items:center;gap:13px;padding:14px 16px 12px}
 .bk-av{width:50px;height:50px;border-radius:18px;flex:none;display:flex;align-items:center;justify-content:center;background-size:cover;background-position:center;color:rgba(255,255,255,.8);font-size:21px;font-weight:850;border:1.5px solid rgba(246,196,83,.45);box-shadow:0 8px 22px rgba(0,0,0,.4)}
 .bk-bn{display:flex;align-items:center;gap:6px;min-width:0}
-.bk-bn b{font-size:18px;font-weight:800;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.bk-bn b{font-size:18px;font-weight:800;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow-wrap:anywhere;min-width:0}
 .bk-sum-h small,.bk-t-h small{display:block;margin-top:1px;color:var(--sub);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bk-sum-t{display:flex;align-items:center;gap:12px;width:100%;margin:0;padding:13px 14px 13px 16px;border:0;border-top:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.035);text-align:left;color:inherit;cursor:pointer;transition:background .25s}
 .bk-sum-t:active{background:rgba(255,255,255,.07)}
@@ -129,6 +129,7 @@
 .bk-field input,.bk-field textarea{display:block;width:100%;padding:3px 0;border:0;outline:0;background:none;font-size:17px;color:var(--text);color-scheme:dark;resize:none;line-height:1.35}
 .bk-field input::placeholder,.bk-field textarea::placeholder{color:var(--mute)}
 .bk-f-ok{width:26px;height:26px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:rgba(50,215,75,.16);color:#32d74b;opacity:0;transform:scale(.3);transition:opacity .25s,transform .45s var(--spring)}
+.bk-field .grow{min-width:0}
 .bk-f-ok.on{opacity:1;transform:none}
 .bk-field.shake{animation:bkshake .5s}
 @keyframes bkshake{15%{transform:translateX(-9px)}35%{transform:translateX(8px)}55%{transform:translateX(-6px)}75%{transform:translateX(4px)}}
@@ -211,6 +212,9 @@
 .bk-ok-act .btn .ic{margin:0}
 
 @media(max-width:350px){
+  .bk-field{gap:10px;padding:12px}
+  .bk-field input{font-size:15.5px;letter-spacing:0}
+  .bk-f-ok{width:22px;height:22px}
   .bk-nav{padding-left:68px;padding-right:68px}
   .bk-head h1{font-size:28px}
   .bk-sum-p .hm-num{font-size:19px}

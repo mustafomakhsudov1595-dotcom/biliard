@@ -16,7 +16,8 @@ function bkToday(){
 }
 /* "+998 90 123 45 67" ko'rinishida avtomatik formatlash (faqat +998 bilan boshlansa) */
 function bkFmt(v){
-  const s=String(v||'');if(!/^\+?998/.test(s.trim()))return s;
+  let s=String(v||'');const k=s.lastIndexOf('+');if(k>0)s=s.slice(k); /* avto-prefiks '+998 ' dan keyin '+998…' terilsa, eskisi almashtiriladi */
+  if(!/^\+?998/.test(s.trim()))return s;
   let d=s.replace(/\D/g,'');
   if(d.length>=14&&d.startsWith('998998'))d=d.slice(3); /* "+998 " tayyor turganda "998…" qo'yilsa (paste/autofill) prefiks ikki marta chiqmasin */
   d=d.slice(0,12);
