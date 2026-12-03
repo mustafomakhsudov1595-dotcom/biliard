@@ -329,7 +329,9 @@ const STY = {
   pixie: ['Pixie (qisqa)', 'Пикси', 'short pixie haircut with textured top', "yuz xususiyatlarini ochib, zamonaviy ko'rinish beradi", 'открывает черты лица, выглядит современно'],
   lob: ["Lob (o'rta kare)", 'Лоб (удлинённое каре)', 'long bob (lob) haircut at shoulder length, soft waves', "universal va yumshoq, ko'pchilik yuzga yarashadi", 'универсальный и мягкий, подходит большинству'],
 };
-const SHAPE_STY = { oval: ['quiff', 'side', 'crop', 'under'], round: ['pomp', 'quiff', 'under', 'side'], square: ['side', 'buzz', 'crop', 'fcrop'], rectangle: ['fcrop', 'crop', 'side', 'flow'], heart: ['flow', 'side', 'crop', 'fcrop'], diamond: ['fcrop', 'crop', 'flow', 'quiff'], triangle: ['quiff', 'pomp', 'crop', 'under'] };
+const SHAPE_STY = { oval: ['quiff', 'side', 'crop', 'under', 'fcrop', 'pomp'], round: ['pomp', 'quiff', 'under', 'side', 'crop', 'fcrop'], square: ['side', 'crop', 'fcrop', 'buzz', 'quiff', 'under'], rectangle: ['fcrop', 'crop', 'side', 'flow', 'buzz', 'under'], heart: ['flow', 'side', 'crop', 'fcrop', 'quiff', 'under'], diamond: ['fcrop', 'crop', 'flow', 'quiff', 'side', 'under'], triangle: ['quiff', 'pomp', 'crop', 'under', 'side', 'fcrop'] };
+// sochning hozirgi turi/zichligi/uzunligiga REAL mos kelmaydigan uslublar chiqarib tashlanadi
+const avoidFor = (ht, hl, hd) => new Set([...(hd === 'thin' ? ['pomp', 'quiff'] : []), ...(ht === 'curly' ? ['under', 'pomp', 'fcrop'] : []), ...(hl === 'short' ? ['flow'] : []), ...(ht === 'straight' && hd === 'thick' ? [] : [])]);
 const pickKey = (txt, obj, def) => { const t = String(txt || '').toLowerCase(); for (const k of Object.keys(obj)) if (t.includes(k)) return k; return def; };
 async function analyzeFaceCF(env, img, l) {
   const ru = l === 'ru', I = ru ? 1 : 0;
@@ -340,7 +342,7 @@ async function analyzeFaceCF(env, img, l) {
   if (j.face_visible === false || /"face_visible"\s*:\s*false/.test(raw)) return { usable: false, reason: T(l, 'aiIncomplete') };
   const shape = pickKey(j.face_shape || raw, SHAPE_NAME, 'oval'), female = String(j.gender || '').toLowerCase().startsWith('f');
   const ht = pickKey(j.hair_type, HAIR_T, 'straight'), hl = pickKey(j.hair_length, HAIR_L, 'short'), hd = pickKey(j.hair_density, HAIR_D, 'medium');
-  const keys = female ? ['bob', 'layers', 'pixie', 'lob'] : SHAPE_STY[shape];
+  const av = avoidFor(ht, hl, hd), keys = female ? ['bob', 'layers', 'pixie', 'lob'] : [...SHAPE_STY[shape].filter(k => !av.has(k)), ...SHAPE_STY[shape].filter(k => av.has(k))].slice(0, 4);
   const beard = ['stubble', 'beard'].includes(String(j.facial_hair).toLowerCase());
   const sn = SHAPE_NAME[shape][I];
   return {
@@ -373,7 +375,7 @@ async function cfEditFlux(env, model, img, prompt, w, h) {
 }
 async function genStyleCF(env, img, style, size) {
   const [W, H] = (size || '1024x1536').split('x').map(Number), sc = 1024 / Math.max(W, H), w = Math.round(W * sc / 16) * 16, h = Math.round(H * sc / 16) * 16;
-  const prompt = `Edit this photo: change ONLY the hairstyle to: ${style}. Keep the exact same person: identical face, facial features, skin tone, expression, age, head pose, clothing, background and lighting. Photorealistic.`;
+  const prompt = `Photo edit. Change ONLY the hair on the head to: ${style}. Everything else must stay exactly identical to the input photo: the face and its exact shape, jawline, chin, cheeks, forehead, ears, nose, eyes, eyebrows, lips, skin texture and blemishes, facial hair, expression, head angle, neck, clothing, background and lighting. Do not beautify, slim, smooth or reshape the face; do not change age or skin tone. The result must look like an unedited real photograph taken with the same camera, with natural hair strands and realistic hairline.`;
   const order = CF_IMG_OK ? [CF_IMG_OK] : CF_EDIT_MODELS; let last = null;
   for (const m of order) {
     try { const image = await cfEditFlux(env, m, img, prompt, w, h); CF_IMG_OK = m; return { image, verified: false, checked: false }; }
