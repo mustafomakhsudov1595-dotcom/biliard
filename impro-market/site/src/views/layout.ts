@@ -78,7 +78,7 @@ ${x.demo ? h`<div class="demo">DEMO: bu saytdagi do'konlar va mahsulotlar sinov 
  <div><h4>IMPRO MARKET</h4><p class="sm">${T("tagline")}</p></div>
  <div><h4>Xaridorlarga</h4><a href="/catalog">Katalog</a><a href="/orders">Buyurtmalarim</a><a href="/returns">Qaytarish</a><a href="/support">Yordam</a></div>
  <div><h4>Sotuvchilarga</h4><a href="/seller/register">Sotuvchi bo'lish</a><a href="/seller/login">Seller Center</a></div>
- <div><h4>Huquqiy</h4><a href="/legal/offer">Ommaviy oferta</a><a href="/legal/privacy">Maxfiylik siyosati</a><a href="/legal/returns">Qaytarish siyosati</a></div></div>
+ <div><h4>Huquqiy</h4><a href="/legal/offer">Ommaviy oferta</a><a href="/legal/privacy">Maxfiylik siyosati</a><a href="/legal/returns">Qaytarish siyosati</a><a href="/credits">Rasm mualliflari</a></div></div>
  <p class="sm" style="margin-top:24px">© ${new Date().getFullYear()} IMPRO MARKET · O'zbekiston</p></div></footer>
 <nav class="bnav" aria-label="Mobil">${nav("/", T("home"), IC.home, "home")}${nav("/catalog", T("catalog"), IC.grid, "catalog")}${nav("/cart", T("cart"), IC.cart, "cart", x.cartCount)}${nav("/wishlist", T("fav"), IC.heart, "fav")}${nav(u ? "/account" : "/login", u ? T("profile") : T("login"), IC.user, "account")}</nav>
 ${p.buybar ?? ""}<div class="toast" id="toast" role="status" aria-live="polite"></div><script src="/app.js?v=3" defer></script></body></html>`.s;

@@ -2,6 +2,7 @@
 // Usage: node scripts/seed.mjs dev  -> demo users get known password (LOCAL ONLY)
 //        node scripts/seed.mjs prod -> demo users get unusable passwords (cannot log in)
 import { webcrypto as crypto } from "node:crypto";
+import { existsSync } from "node:fs";
 const mode = process.argv[2] ?? "dev"; const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
 async function hash(pw) { const salt = crypto.getRandomValues(new Uint8Array(16)); const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"]); const b = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256" }, k, 256)); return `pbkdf2$100000$${Buffer.from(salt).toString("base64")}$${Buffer.from(b).toString("base64")}`; }
 const norm = (s) => s.toLowerCase().replace(/[ʻʼ'`’‘]/g, "");
@@ -72,7 +73,8 @@ const used = new Set(); let pid = 0;
 for (const [cat, sub, title, brand, price, old, stock, em, hue, specs] of P) {
   pid++; let sl = slug(title); if (used.has(sl)) sl += "-" + pid; used.add(sl); const sid = 901 + owner[cat]; const rating = 0; const cnt = 0; const sold = 5 + (pid * 13) % 120; // ratings only from real verified reviews const sold = 5 + (pid * 13) % 120;
   out.push(`INSERT INTO products(id,store_id,category_id,slug,title,description,brand,specs,sku,price,old_price,cost_price,stock,warranty_months,status,rating_avg,rating_count,sold_count,search_text,is_demo) VALUES(${pid},${sid},${subId[cat + "|" + sub]},${q(sl)},${q(title)},${q("DEMO mahsulot: " + title + ". Sinov uchun yaratilgan, haqiqiy sotuvda emas.")},${q(brand)},${q(JSON.stringify(specs))},${q("DEMO-" + String(pid).padStart(4, "0"))},${price},${old || "NULL"},${Math.round(price * 0.78)},${stock},${["telefon", "kompyuter", "elektronika", "uy-oshxona"].includes(cat) ? 12 : "NULL"},'active',${rating},${cnt},${sold},${q(norm(title + " " + brand))},1);`);
-  out.push(`INSERT INTO product_images(product_id,url,sort) VALUES(${pid},${q(`/img/ph/p${pid}.svg?h=${hue}&c=${cat}&t=${encodeURIComponent(brand)}`)},0);`);
+  const photo = existsSync(new URL(`../public/img/p/${sl}.jpg`, import.meta.url)) ? `/img/p/${sl}.jpg` : `/img/ph/p${pid}.svg?h=${hue}&c=${cat}&t=${encodeURIComponent(brand)}`;
+  out.push(`INSERT INTO product_images(product_id,url,sort) VALUES(${pid},${q(photo)},0);`);
 }
 out.push(`INSERT INTO banners(title,subtitle,link,color,sort) VALUES('Yangi mavsum chegirmalari','Elektronika va gadjetlarda 20% gacha tejang','/catalog/elektronika','#6D5CE7',0),('Smartfonlar','Eng yaxshi narxlar va kafolat','/catalog/telefon','#3d1fd1',1),('Kiyim va poyabzal','Yangi kolleksiya','/catalog/kiyim','#171923',2);`);
 out.push(`INSERT INTO coupons(code,type,value,min_subtotal) VALUES('DEMO10','percent',10,100000);`);

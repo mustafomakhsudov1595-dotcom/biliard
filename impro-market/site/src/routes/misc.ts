@@ -3,6 +3,7 @@ import { e, som } from "../lib/h";
 import { capturePayment, audit } from "../lib/shop";
 import { catIconInner } from "../views/icons";
 import type { Env } from "../lib/types";
+import { PHOTO_CREDITS } from "../lib/credits";
 export const misc = newApp();
 
 // ───────── Media (D1-backed uploads; validated by magic bytes) ─────────
@@ -110,3 +111,5 @@ misc.post("/api/v1/webhooks/payme", async (c) => {
     default: return err(PE.method, "Method not found");
   }
 });
+
+misc.get("/credits", (c) => render(c, { title: "Rasm mualliflari", desc: "Demo mahsulot rasmlari mualliflari va litsenziyalari", body: h`<h1>Rasm mualliflari</h1><p class="muted">Demo mahsulotlardagi ba'zi suratlar Wikimedia Commons'dan ochiq litsenziya (CC BY, CC BY-SA, CC0) bilan olingan. Rasmlar o'lchami o'zgartirilgan va kesilgan. Haqiqiy sotuvda sotuvchilar o'z rasmlarini yuklaydi.</p><div class="tw"><table class="wide"><tr><th>Rasm</th><th>Muallif</th><th>Litsenziya</th><th>Manba</th></tr>${Object.entries(PHOTO_CREDITS).map(([s, x]) => h`<tr><td><img src="/img/p/${s}.jpg" alt="" width="48" height="48" loading="lazy" style="border-radius:8px"></td><td>${x.author}</td><td>${x.license}</td><td><a style="color:var(--v)" href="${x.page}" rel="noopener nofollow" target="_blank">${x.title.slice(0, 40)}</a></td></tr>`)}</table></div>` }));

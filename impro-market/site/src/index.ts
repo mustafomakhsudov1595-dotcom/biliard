@@ -13,7 +13,7 @@ app.use("*", async (c, next) => {
   const p = new URL(c.req.url).pathname;
   if (p.startsWith("/api/v1/webhooks") || p.startsWith("/api/tg") || p === "/api/health") return next();
   // Static assets first (css/js/logo/favicon)
-  if (/\.(css|js|png|svg|ico|webp|jpg|woff2?)$/.test(p) && !p.startsWith("/media/") && !p.startsWith("/img/ph/")) { const r = await c.env.ASSETS.fetch(c.req.raw); if (r.status !== 404) { const h2 = new Response(r.body, r); h2.headers.set("cache-control", "public, max-age=3600"); return h2; } }
+  if (/\.(css|js|png|svg|ico|webp|jpg|woff2?)$/.test(p) && !p.startsWith("/media/") && !p.startsWith("/img/ph/")) { const r = await c.env.ASSETS.fetch(c.req.raw); if (r.status !== 404) { const h2 = new Response(r.body, r); h2.headers.set("cache-control", p.startsWith("/img/p/") ? "public, max-age=31536000, immutable" : "public, max-age=3600"); return h2; } }
   await context(c); await next();
   c.header("x-content-type-options", "nosniff"); c.header("referrer-policy", "strict-origin-when-cross-origin"); c.header("x-frame-options", "SAMEORIGIN");
 });
