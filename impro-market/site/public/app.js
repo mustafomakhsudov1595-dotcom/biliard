@@ -18,6 +18,7 @@ const q=$("#q"),sug=$("#sug");if(q&&sug){let tm,idx=-1;const esc=s=>s.replace(/[
  q.addEventListener("focus",async()=>{if(q.value.trim().length<2){try{const r=await(await fetch("/search/suggest?q=")).json();if(r.history.length){sug.innerHTML="<a style='pointer-events:none'><small>Oxirgi qidiruvlar</small></a>"+r.history.map(x=>`<a href="/search?q=${encodeURIComponent(x)}">${esc(x)}</a>`).join("");sug.classList.add("on")}}catch{}}});
  q.addEventListener("keydown",e=>{const it=$$("a",sug);if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();idx=(idx+(e.key==="ArrowDown"?1:-1)+it.length)%it.length;it.forEach((x,i)=>x.classList.toggle("act",i===idx))}else if(e.key==="Enter"&&idx>=0){e.preventDefault();location.href=it[idx].href}else if(e.key==="Escape")hide()});
  document.addEventListener("click",e=>{if(!e.target.closest(".search"))hide()})}
+const fp=$("details.fp");if(fp&&innerWidth<960)fp.removeAttribute("open");
 // region -> district helper & live checkout quote
 $$("[data-region]").forEach(s=>s.addEventListener("change",()=>{const u=new URL(location.href);u.searchParams.set("region",s.value);location.href=u}));
 })();

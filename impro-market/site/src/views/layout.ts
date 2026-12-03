@@ -1,6 +1,7 @@
 import { h, raw, e, som, Raw } from "../lib/h";
 import { tr, LANGS } from "../lib/i18n";
 import type { Vars } from "../lib/types";
+import { catIcon, LOGO } from "./icons";
 
 export const IC = {
   heart: raw('<svg class="ico" viewBox="0 0 24 24"><path d="M12 21s-7-4.6-9.3-9A5.2 5.2 0 0 1 12 6.5 5.2 5.2 0 0 1 21.3 12C19 16.4 12 21 12 21z"/></svg>'),
@@ -8,22 +9,25 @@ export const IC = {
   user: raw('<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>'),
   home: raw('<svg class="ico" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/></svg>'),
   grid: raw('<svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>'),
+  search: raw('<svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.500-3.500"/></svg>'),
+  menu: raw('<svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>'),
+  plus: raw('<svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>'),
   box: raw('<svg class="ico" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg>'),
 };
-export interface Page { title: string; desc?: string; body: Raw | string; canonical?: string; ld?: unknown[]; image?: string; noindex?: boolean; active?: string; hideShell?: boolean; }
-export interface Ctx { v: Vars; path: string; origin: string; cats: { slug: string; name_uz: string; name_ru: string | null; name_en: string | null }[]; cartCount: number; favCount: number; demo: boolean; flash?: { t: string; m: string } | null; }
+export interface Page { buybar?: Raw; title: string; desc?: string; body: Raw | string; canonical?: string; ld?: unknown[]; image?: string; noindex?: boolean; active?: string; hideShell?: boolean; }
+export interface Ctx { v: Vars; path: string; origin: string; cats: { id: number; slug: string; name_uz: string; name_ru: string | null; name_en: string | null }[]; subs: { parent_id: number; slug: string; name_uz: string }[]; cartCount: number; favCount: number; demo: boolean; flash?: { t: string; m: string } | null; }
 
 export const stars = (r: number) => raw(`<span class="stars" aria-label="Reyting ${r.toFixed(1)}">${"★".repeat(Math.round(r))}${"☆".repeat(5 - Math.round(r))}</span>`);
 export function productCard(p: any, favs: Set<number>, lang = "uz") {
   const disc = p.old_price && p.old_price > p.price ? Math.round((1 - p.price / p.old_price) * 100) : 0;
   const title = lang === "ru" && p.title_ru ? p.title_ru : p.title;
-  return h`<article class="pc"><a href="/product/${p.slug}" class="im"><img loading="lazy" decoding="async" width="400" height="400" src="${p.image || "/img/ph/x.svg"}" alt="${title}"></a>
-    ${disc ? h`<span class="off-b">-${disc}%</span>` : ""}
-    <button class="fav ${favs.has(p.id) ? "on" : ""}" data-fav="${p.id}" aria-label="Sevimlilarga" type="button">${IC.heart}</button>
-    <div class="bd"><a class="t" href="/product/${p.slug}">${title}</a>
-      <div class="row sm">${p.rating_count ? h`${stars(p.rating_avg)}<span class="muted">(${p.rating_count})</span>` : h`<span class="muted">Hali sharh yo'q</span>`}</div>
-      <div><span class="price">${som(p.price)}</span> ${disc ? h`<span class="old">${som(p.old_price)}</span>` : ""}</div>
-      ${p.stock > 0 ? h`<button class="btn sm block" data-add="${p.id}" type="button">${IC.cart} ${tr(lang, "add")}</button>` : h`<span class="tag gray">Omborda yo'q</span>`}
+  return h`<article class="pc"><a href="/product/${p.slug}" class="im" tabindex="-1" aria-hidden="true"><img loading="lazy" decoding="async" width="400" height="400" src="${p.image || "/img/ph/x.svg"}" alt=""></a>
+    ${disc ? h`<span class="off-b">−${disc}%</span>` : ""}
+    <button class="fav ${favs.has(p.id) ? "on" : ""}" data-fav="${p.id}" aria-label="Sevimlilarga qo'shish" type="button">${IC.heart}</button>
+    <div class="bd">${p.brand ? h`<span class="br">${p.brand}</span>` : ""}<a class="t" href="/product/${p.slug}">${title}</a>
+      ${p.rating_count ? h`<div class="rt">${stars(p.rating_avg)}<span>${p.rating_avg.toFixed(1)} (${p.rating_count})</span></div>` : ""}
+      <div class="foot"><div><span class="price">${som(p.price)}</span>${disc ? h`<span class="old">${som(p.old_price)}</span>` : ""}</div>
+      ${p.stock > 0 ? h`<button class="add" data-add="${p.id}" type="button" aria-label="${tr(lang, "add")}">${IC.cart}</button>` : h`<span class="out">Tugagan</span>`}</div>
     </div></article>`;
 }
 
@@ -40,21 +44,23 @@ export function layout(x: Ctx, p: Page): string {
 <meta property="og:title" content="${p.title}"><meta property="og:description" content="${desc}"><meta property="og:type" content="website"><meta property="og:site_name" content="IMPRO MARKET"><meta property="og:url" content="${canon}"><meta property="og:image" content="${p.image ? (p.image.startsWith("http") ? p.image : x.origin + p.image) : x.origin + "/logo.png"}">
 <meta name="theme-color" content="#6D5CE7"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=1">${(p.ld ?? []).map((j) => raw(`<script type="application/ld+json">${JSON.stringify(j).replace(/</g, "\\u003c")}</script>`))}</head><body>
-${x.demo ? h`<div class="demo">DEMO MA'LUMOTLAR: bu saytdagi mahsulotlar va do'konlar sinov uchun. Haqiqiy sotuv emas.</div>` : ""}
+<link rel="stylesheet" href="/app.css?v=2">${(p.ld ?? []).map((j) => raw(`<script type="application/ld+json">${JSON.stringify(j).replace(/</g, "\\u003c")}</script>`))}</head><body>
 <div class="announce">${T("announce")} · <b>${T("tagline")}</b></div>
 <header class="top"><div class="wrap"><div class="hd">
- <a href="/" class="logo" aria-label="IMPRO MARKET"></a>
- <div class="search" role="search"><form action="/search" autocomplete="off"><input name="q" id="q" value="" placeholder="${T("search")}" aria-label="${T("find")}" required minlength="2"><button>${T("find")}</button></form><div class="sug" id="sug"></div></div>
+ <a href="/" class="logo" aria-label="IMPRO MARKET">${LOGO}</a>
+ <div class="search" role="search"><form action="/search" autocomplete="off">${IC.search}<input name="q" id="q" value="" placeholder="${T("search")}" aria-label="${T("find")}" required minlength="2" enterkeyhint="search"><button>${T("find")}</button></form><div class="sug" id="sug"></div></div>
  <nav class="acts" aria-label="Asosiy">
   <select class="sel" id="lang" aria-label="Til">${LANGS.map((l) => h`<option value="${l}" ${l === lang ? "selected" : ""}>${l.toUpperCase()}</option>`)}</select>
-  ${u ? h`<a class="act-btn" href="/account">${IC.user}<span>${e(u.name || T("profile"))}</span></a>` : h`<a class="act-btn" href="/login">${IC.user}<span>${T("login")}</span></a>`}
-  <a class="act-btn" href="/orders">${IC.box}<span>${T("orders")}</span></a>
-  <a class="act-btn" href="/wishlist">${IC.heart}${x.favCount ? h`<span class="badge">${x.favCount}</span>` : ""}<span>${T("fav")}</span></a>
-  <a class="act-btn" href="/cart">${IC.cart}${x.cartCount ? h`<span class="badge" id="cartBadge">${x.cartCount}</span>` : h`<span class="badge hidden" id="cartBadge">0</span>`}<span>${T("cart")}</span></a>
+  ${u ? h`<a class="act-btn d-only" href="/account">${IC.user}<span class="lbl">${e((u.name || T("profile")).split(" ")[0])}</span></a>` : h`<a class="act-btn d-only" href="/login">${IC.user}<span class="lbl">${T("login")}</span></a>`}
+  <a class="act-btn d-only" href="/orders">${IC.box}<span class="lbl">${T("orders")}</span></a>
+  <a class="act-btn d-only" href="/wishlist">${IC.heart}${x.favCount ? h`<span class="badge">${x.favCount}</span>` : ""}<span class="lbl">${T("fav")}</span></a>
+  <a class="act-btn" href="/cart" aria-label="${T("cart")}">${IC.cart}${x.cartCount ? h`<span class="badge" id="cartBadge">${x.cartCount}</span>` : h`<span class="badge hidden" id="cartBadge">0</span>`}<span class="lbl">${T("cart")}</span></a>
  </nav></div></div>
- <div class="cats"><div class="wrap"><a href="/catalog">☰ ${T("catalog")}</a>${x.cats.map((c) => h`<a href="/catalog/${c.slug}">${cn("n", c)}</a>`)}${isStaff ? h`<a href="${u!.role === "admin" ? "/admin/dashboard" : "/seller/dashboard"}" style="color:var(--v)">${u!.role === "admin" ? "Admin panel" : "Seller Center"}</a>` : h`<a href="/seller/register" style="color:var(--v)">${T("sell")}</a>`}</div></div></header>
-<main class="wrap" id="main">${x.flash ? h`<div class="alert ${x.flash.t}" role="status">${x.flash.m}</div>` : ""}${p.body}</main>
+ <div class="catbar"><div class="wrap"><div class="mega-wrap"><button class="mega-btn" type="button" aria-haspopup="true">${IC.menu} ${T("catalog")}</button>
+   <div class="mega">${x.cats.map((c) => h`<div><h4>${catIcon(c.slug, 20)}<a href="/catalog/${c.slug}">${cn("n", c)}</a></h4>${x.subs.filter((s) => s.parent_id === c.id).map((s) => h`<a class="s" href="/catalog/${s.slug}">${s.name_uz}</a>`)}</div>`)}</div></div>
+  ${x.cats.slice(0, 7).map((c) => h`<a class="k" href="/catalog/${c.slug}">${cn("n", c)}</a>`)}<span class="grow"></span>${isStaff ? h`<a class="k" style="color:var(--v)" href="${u!.role === "admin" ? "/admin/dashboard" : "/seller/dashboard"}">${u!.role === "admin" ? "Admin panel" : "Seller Center"}</a>` : h`<a class="k" style="color:var(--v)" href="/seller/register">${T("sell")}</a>`}</div></div></header>
+${x.demo ? h`<div class="demo">DEMO: bu saytdagi do'konlar va mahsulotlar sinov uchun — haqiqiy sotuv emas</div>` : ""}
+<main class="wrap ${p.buybar ? 'has-buybar' : ''}" id="main">${x.flash ? h`<div class="alert ${x.flash.t}" role="status">${x.flash.m}</div>` : ""}${p.body}</main>
 <footer class="ft"><div class="wrap"><div class="ftg">
  <div><h4>IMPRO MARKET</h4><p class="sm">${T("tagline")}</p></div>
  <div><h4>Xaridorlarga</h4><a href="/catalog">Katalog</a><a href="/orders">Buyurtmalarim</a><a href="/returns">Qaytarish</a><a href="/support">Yordam</a></div>
@@ -62,5 +68,5 @@ ${x.demo ? h`<div class="demo">DEMO MA'LUMOTLAR: bu saytdagi mahsulotlar va do'k
  <div><h4>Huquqiy</h4><a href="/legal/offer">Ommaviy oferta</a><a href="/legal/privacy">Maxfiylik siyosati</a><a href="/legal/returns">Qaytarish siyosati</a></div></div>
  <p class="sm" style="margin-top:24px">© ${new Date().getFullYear()} IMPRO MARKET · O'zbekiston</p></div></footer>
 <nav class="bnav" aria-label="Mobil">${nav("/", T("home"), IC.home, "home")}${nav("/catalog", T("catalog"), IC.grid, "catalog")}${nav("/cart", T("cart"), IC.cart, "cart", x.cartCount)}${nav("/wishlist", T("fav"), IC.heart, "fav")}${nav(u ? "/account" : "/login", u ? T("profile") : T("login"), IC.user, "account")}</nav>
-<div class="toast" id="toast" role="status" aria-live="polite"></div><script src="/app.js?v=1" defer></script></body></html>`.s;
+${p.buybar ?? ""}<div class="toast" id="toast" role="status" aria-live="polite"></div><script src="/app.js?v=2" defer></script></body></html>`.s;
 }

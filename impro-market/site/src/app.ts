@@ -9,12 +9,14 @@ export type C = Context<{ Bindings: Env; Variables: Vars }>;
 export const newApp = () => new Hono<{ Bindings: Env; Variables: Vars }>();
 
 let catCache: { at: number; rows: any[] } | null = null;
-export async function topCats(db: D1Database) {
-  if (catCache && Date.now() - catCache.at < 60000) return catCache.rows;
-  const r = (await db.prepare("SELECT id,slug,name_uz,name_ru,name_en,icon FROM categories WHERE parent_id IS NULL AND active=1 ORDER BY sort,id").all()).results;
-  catCache = { at: Date.now(), rows: r }; return r;
+let allCache: { at: number; rows: any[] } | null = null;
+export async function allCats(db: D1Database) {
+  if (allCache && Date.now() - allCache.at < 60000) return allCache.rows;
+  const r = (await db.prepare("SELECT id,parent_id,slug,name_uz,name_ru,name_en,icon FROM categories WHERE active=1 ORDER BY sort,id").all()).results;
+  allCache = { at: Date.now(), rows: r }; return r;
 }
-export const bustCats = () => { catCache = null; };
+export async function topCats(db: D1Database) { return (await allCats(db)).filter((c: any) => !c.parent_id); }
+export const bustCats = () => { catCache = null; allCache = null; };
 
 export async function context(c: C) {
   const user = await currentUser(c);
@@ -24,8 +26,8 @@ export async function context(c: C) {
 }
 export async function render(c: C, p: Page, status: 200 | 400 | 403 | 404 | 500 = 200) {
   const db = c.env.DB; const u = c.get("user");
-  const [cats, cc, fc, demo] = await Promise.all([
-    topCats(db),
+  const [all, cc, fc, demo] = await Promise.all([
+    allCats(db),
     db.prepare("SELECT COALESCE(SUM(qty),0) n FROM cart_items WHERE cart=?").bind(c.get("cart")).first<{ n: number }>(),
     u ? db.prepare("SELECT COUNT(*) n FROM favorites WHERE user_id=?").bind(u.id).first<{ n: number }>() : Promise.resolve({ n: 0 }),
     db.prepare("SELECT v FROM settings WHERE k='demo_banner'").first<{ v: string }>(),
@@ -33,7 +35,7 @@ export async function render(c: C, p: Page, status: 200 | 400 | 403 | 404 | 500 
   let flash: Ctx["flash"] = null; const f = getCookie(c, "im_f");
   if (f) { try { const [t, ...m] = decodeURIComponent(f).split("|"); flash = { t, m: m.join("|") }; } catch {} deleteCookie(c, "im_f", { path: "/" }); }
   const url = new URL(c.req.url);
-  const x: Ctx = { v: { user: u, cart: c.get("cart"), lang: c.get("lang") }, path: url.pathname + (url.search.length < 80 ? "" : ""), origin: url.origin, cats: cats as any, cartCount: cc?.n ?? 0, favCount: fc?.n ?? 0, demo: demo?.v === "1", flash };
+  const x: Ctx = { v: { user: u, cart: c.get("cart"), lang: c.get("lang") }, path: url.pathname + (url.search.length < 80 ? "" : ""), origin: url.origin, cats: all.filter((c: any) => !c.parent_id) as any, subs: all.filter((c: any) => c.parent_id) as any, cartCount: cc?.n ?? 0, favCount: fc?.n ?? 0, demo: demo?.v === "1", flash };
   c.header("cache-control", "private, no-store");
   return c.html(layout(x, p), status);
 }

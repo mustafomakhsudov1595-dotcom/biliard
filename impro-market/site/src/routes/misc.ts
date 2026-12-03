@@ -1,6 +1,7 @@
 import { newApp, render, go, h, int, needUser, csrfOk, notFound, topCats, type C } from "../app";
 import { e, som } from "../lib/h";
 import { capturePayment, audit } from "../lib/shop";
+import { catIconInner } from "../views/icons";
 import type { Env } from "../lib/types";
 export const misc = newApp();
 
@@ -23,8 +24,8 @@ misc.get("/media/:id", async (c) => {
 });
 // Neutral product placeholder (used until a real photo is uploaded). Clearly not a product photo.
 misc.get("/img/ph/:n", (c) => {
-  const q = new URL(c.req.url).searchParams; const hue = int(q.get("h"), 250) % 360; const t = (q.get("t") ?? "").slice(0, 24); const ic = (q.get("i") ?? "🛍️").slice(0, 4);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="hsl(${hue},70%,96%)"/><stop offset="1" stop-color="hsl(${hue},60%,88%)"/></linearGradient></defs><rect width="400" height="400" fill="url(#g)"/><text x="200" y="210" font-size="120" text-anchor="middle">${e(ic)}</text><text x="200" y="300" font-size="22" font-family="sans-serif" font-weight="700" text-anchor="middle" fill="hsl(${hue},40%,35%)">${e(t)}</text><text x="200" y="380" font-size="13" font-family="sans-serif" text-anchor="middle" fill="hsl(${hue},20%,50%)">rasm yuklanmagan</text></svg>`;
+  const q = new URL(c.req.url).searchParams; const hue = int(q.get("h"), 250) % 360; const t = (q.get("t") ?? "").slice(0, 22); const slug = (q.get("c") ?? "default").replace(/[^a-z-]/g, "");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="hsl(${hue},45%,97%)"/><stop offset="1" stop-color="hsl(${hue},38%,91%)"/></linearGradient></defs><rect width="400" height="400" fill="url(#g)"/><circle cx="200" cy="176" r="86" fill="#fff" opacity=".75"/><g transform="translate(140 116) scale(5)" fill="none" stroke="hsl(${hue},55%,52%)" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round">${catIconInner(slug)}</g><text x="200" y="314" font-size="21" font-family="Manrope,Inter,sans-serif" font-weight="800" text-anchor="middle" letter-spacing="2" fill="hsl(${hue},30%,34%)">${e(t.toUpperCase())}</text><text x="200" y="372" font-size="11.5" font-family="Manrope,Inter,sans-serif" text-anchor="middle" fill="hsl(${hue},14%,56%)">Rasm yuklanmagan</text></svg>`;
   return new Response(svg, { headers: { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400" } });
 });
 

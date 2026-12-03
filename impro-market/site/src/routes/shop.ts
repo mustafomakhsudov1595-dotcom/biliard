@@ -1,6 +1,7 @@
 import { newApp, render, go, h, raw, fval, int, needUser, csrfOk, notFound, PRODUCT_SQL, topCats, type C } from "../app";
 import { e, som, slugify } from "../lib/h";
 import { productCard, stars, IC } from "../views/layout";
+import { catIcon } from "../views/icons";
 import { norm, expand, dist } from "../lib/search";
 import { quote, createOrder, cartLines, STATUS_UZ, PART_FLOW, expireOrders, setting, notify } from "../lib/shop";
 import { hashPassword, verifyPassword, validPhone, normPhone } from "../lib/auth";
@@ -9,7 +10,8 @@ export const shop = newApp();
 const PAGE = 20;
 
 async function favSet(c: C) { const u = c.get("user"); if (!u) return new Set<number>(); return new Set((await c.env.DB.prepare("SELECT product_id FROM favorites WHERE user_id=?").bind(u.id).all<{ product_id: number }>()).results.map((r) => r.product_id)); }
-const grid = (items: any[], favs: Set<number>, lang: string, cls = "") => h`<div class="grid ${cls}">${items.map((p) => productCard(p, favs, lang))}</div>`;
+const grid = (items: any[], favs: Set<number>, lang: string, _cls = "") => h`<div class="grid">${items.map((p) => productCard(p, favs, lang))}</div>`;
+const rail = (items: any[], favs: Set<number>, lang: string) => h`<div class="rail">${items.map((p) => productCard(p, favs, lang))}</div>`;
 const emptyBox = (em: string, t: string, d: string, link = "/catalog", lt = "Katalogga o'tish") => h`<div class="empty"><div class="em">${em}</div><h3>${t}</h3><p>${d}</p><a class="btn" href="${link}">${lt}</a></div>`;
 
 // ───────── Listing engine (catalog, category, search, store) ─────────
@@ -31,15 +33,17 @@ async function list(db: D1Database, f: Q) {
   const brands = (await db.prepare(`SELECT DISTINCT brand FROM (${PRODUCT_SQL}${where.replace(/ AND p\.brand=\?/, "")}) WHERE brand IS NOT NULL ORDER BY brand`).bind(...(f.brand ? a.filter((x) => x !== f.brand) : a)).all<{ brand: string }>()).results.map((r) => r.brand);
   return { items, total, brands, pages: Math.max(1, Math.ceil(total / PAGE)), page };
 }
-function filtersUI(url: URL, brands: string[], base: string, withQ = false) {
+function filtersUI(url: URL, brands: string[], base: string, withQ = false, total = 0) {
   const p = url.searchParams; const sel = (k: string, v: string) => (p.get(k) === v ? "selected" : "");
-  return h`<form class="filters card" method="get" action="${base}">
-  ${withQ ? h`<input type="hidden" name="q" value="${p.get("q") ?? ""}">` : ""}
-  <div class="f" style="margin:0"><label>Saralash</label><select name="sort"><option value="">Mashhurligi bo'yicha</option><option value="price_asc" ${sel("sort", "price_asc")}>Arzonidan qimmatiga</option><option value="price_desc" ${sel("sort", "price_desc")}>Qimmatidan arzoniga</option><option value="new" ${sel("sort", "new")}>Yangilari</option><option value="rating" ${sel("sort", "rating")}>Reyting bo'yicha</option></select></div>
-  <div class="f" style="margin:0"><label>Narx (so'm)</label><div class="row"><input name="min" inputmode="numeric" placeholder="dan" value="${p.get("min") ?? ""}"><input name="max" inputmode="numeric" placeholder="gacha" value="${p.get("max") ?? ""}"></div></div>
-  ${brands.length ? h`<div class="f" style="margin:0"><label>Brend</label><select name="brand"><option value="">Hammasi</option>${brands.map((b) => h`<option ${p.get("brand") === b ? "selected" : ""}>${b}</option>`)}</select></div>` : ""}
-  <div class="f" style="margin:0"><label>Reyting</label><select name="rating"><option value="">Istalgan</option><option value="4" ${sel("rating", "4")}>4★ va yuqori</option><option value="3" ${sel("rating", "3")}>3★ va yuqori</option></select></div>
-  <button class="btn">Qo'llash</button><a class="btn ghost" href="${base}${withQ ? "?q=" + encodeURIComponent(p.get("q") ?? "") : ""}">Tozalash</a></form>`;
+  const keep = (skip: string[]) => ["q", "brand", "min", "max", "rating", "sort"].filter((k) => !skip.includes(k) && p.get(k)).map((k) => h`<input type="hidden" name="${k}" value="${p.get(k)}">`);
+  const bar = h`<form class="toolbar" method="get" action="${base}">${keep(["sort"])}<span class="cnt"><b>${total}</b> ta mahsulot</span><select name="sort" aria-label="Saralash" onchange="this.form.submit()"><option value="">Mashhurligi bo'yicha</option><option value="price_asc" ${sel("sort", "price_asc")}>Arzonidan qimmatiga</option><option value="price_desc" ${sel("sort", "price_desc")}>Qimmatidan arzoniga</option><option value="new" ${sel("sort", "new")}>Yangilari</option><option value="rating" ${sel("sort", "rating")}>Reyting bo'yicha</option></select></form>`;
+  const active = ["brand", "min", "max", "rating"].filter((k) => p.get(k)).length;
+  const panel = h`<details class="fp" open><summary>${IC.menu} Filtrlar${active ? h` <span class="tag">${active}</span>` : ""}</summary><form class="fbody" method="get" action="${base}">${keep(["brand", "min", "max", "rating"])}
+   <div class="f"><label>Narx, so'm</label><div class="row"><input name="min" inputmode="numeric" placeholder="dan" value="${p.get("min") ?? ""}"><input name="max" inputmode="numeric" placeholder="gacha" value="${p.get("max") ?? ""}"></div></div>
+   ${brands.length ? h`<div class="f"><label>Brend</label><select name="brand"><option value="">Hammasi</option>${brands.map((b) => h`<option ${p.get("brand") === b ? "selected" : ""}>${b}</option>`)}</select></div>` : ""}
+   <div class="f"><label>Reyting</label><select name="rating"><option value="">Istalgan</option><option value="4" ${sel("rating", "4")}>4★ va yuqori</option><option value="3" ${sel("rating", "3")}>3★ va yuqori</option></select></div>
+   <div class="row"><button class="btn grow">Qo'llash</button><a class="btn ghost" href="${base}${withQ ? "?q=" + encodeURIComponent(p.get("q") ?? "") : ""}">Tozalash</a></div></form></details>`;
+  return { bar, panel };
 }
 const pager = (url: URL, page: number, pages: number) => { if (pages <= 1) return ""; const mk = (n: number) => { const u = new URL(url); u.searchParams.set("page", String(n)); return u.pathname + u.search; }; const nums = [...new Set([1, page - 1, page, page + 1, pages])].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b); return h`<nav class="pager" aria-label="Sahifalar">${page > 1 ? h`<a href="${mk(page - 1)}">←</a>` : ""}${nums.map((n) => (n === page ? h`<span class="cur" aria-current="page">${n}</span>` : h`<a href="${mk(n)}">${n}</a>`))}${page < pages ? h`<a href="${mk(page + 1)}">→</a>` : ""}</nav>`; };
 const readF = (url: URL): Q => { const p = url.searchParams; return { brand: p.get("brand") || undefined, min: int(p.get("min")) || undefined, max: int(p.get("max")) || undefined, rating: int(p.get("rating")) || undefined, sort: p.get("sort") || undefined, page: int(p.get("page"), 1) }; };
@@ -53,16 +57,19 @@ shop.get("/", async (c) => {
     sec("p.sold_count DESC,p.id DESC"), sec("p.rating_avg DESC,p.rating_count DESC,p.id DESC"), sec("p.created_at DESC,p.id DESC"), sec("(p.old_price-p.price)*1.0/p.old_price DESC", " AND p.old_price>p.price"),
     db.prepare("SELECT s.slug,s.name,s.description,sl.verified_at,(SELECT COUNT(*) FROM products WHERE store_id=s.id AND status='active') n FROM stores s JOIN sellers sl ON sl.id=s.seller_id WHERE sl.status='approved' ORDER BY (sl.verified_at IS NOT NULL) DESC,n DESC LIMIT 6").all<any>(),
   ]);
-  const sect = (t: string, items: any[], href: string) => items.length ? h`<section class="sec"><div class="sec-h"><h2>${t}</h2><a href="${href}">Hammasi →</a></div>${grid(items.slice(0, 10), favs, lang, "g5")}</section>` : "";
-  const any = best.length > 0;
+  const seen = new Set<number>(); const pick = (items: any[], n = 10) => { const o: any[] = []; for (const x of items as any[]) { if (!seen.has(x.id)) { seen.add(x.id); o.push(x); } if (o.length >= n) break; } return o; };
+  const dealsP = pick(deals), bestP = pick(best), freshP = pick(fresh), recP = pick(rec);
+  const sect = (t: string, items: any[], href: string) => items.length ? h`<section class="sec"><div class="sec-h"><h2>${t}</h2><a href="${href}">Hammasi →</a></div>${rail(items, favs, lang)}</section>` : "";
+  const any = best.length > 0; const nm = (k: any) => (lang === "ru" && k.name_ru) || (lang === "en" && k.name_en) || k.name_uz;
+  const svg = (d: string) => raw(`<svg class="ico" viewBox="0 0 24 24">${d}</svg>`);
   return render(c, { title: "IMPRO MARKET — Sizning tanlovingiz. Bizning imkoniyatimiz.", active: "home",
     desc: "IMPRO MARKET: O'zbekistondagi ishonchli marketplace. Tekshirilgan sotuvchilar, qulay narxlar, butun respublika bo'ylab yetkazib berish.",
     ld: [{ "@context": "https://schema.org", "@type": "WebSite", name: "IMPRO MARKET", url: new URL(c.req.url).origin, potentialAction: { "@type": "SearchAction", target: new URL(c.req.url).origin + "/search?q={q}", "query-input": "required name=q" } }],
-    body: h`<section class="hero" aria-label="Aksiyalar">${banners.results.length ? banners.results.map((b, i) => h`<div class="b" style="background:linear-gradient(135deg,${b.color},#171923 160%)"><h2>${b.title}</h2><p>${b.subtitle ?? ""}</p>${b.link ? h`<a class="btn" href="${b.link}">Ko'rish</a>` : ""}</div>`) : h`<div class="b" style="background:linear-gradient(135deg,#6D5CE7,#171923 160%)"><h2>IMPRO MARKET</h2><p>Sizning tanlovingiz. Bizning imkoniyatimiz.</p><a class="btn" href="/catalog">Katalogga o'tish</a></div>`}</section>
-    <section class="sec" style="margin-top:24px"><div class="chips">${cats.map((k: any) => h`<a class="chip" href="/catalog/${k.slug}"><span class="em" aria-hidden="true">${k.icon ?? "🛍️"}</span>${(lang === "ru" && k.name_ru) || (lang === "en" && k.name_en) || k.name_uz}</a>`)}</div></section>
-    ${any ? h`${sect("Eng ko'p sotilayotganlar", best, "/catalog?sort=popular")}${sect("Siz uchun tavsiya", rec, "/catalog?sort=rating")}${sect("Yangi mahsulotlar", fresh, "/catalog?sort=new")}${sect("Chegirmadagi mahsulotlar", deals, "/catalog?sort=price_asc")}` : emptyBox("🛒", "Hozircha mahsulotlar yo'q", "Birinchi sotuvchilar mahsulot qo'shishi bilan bu yerda paydo bo'ladi.", "/seller/register", "Sotuvchi bo'lish")}
-    ${stores.results.length ? h`<section class="sec"><div class="sec-h"><h2>Do'konlar</h2></div><div class="grid">${stores.results.map((s) => h`<a class="card" href="/store/${s.slug}"><h3>${s.name} ${s.verified_at ? h`<span class="verified" title="Hujjatlari tekshirilgan">✔ Tasdiqlangan</span>` : ""}</h3><p class="sm muted">${(s.description ?? "").slice(0, 90)}</p><span class="tag">${s.n} ta mahsulot</span></a>`)}</div></section>` : ""}
-    <section class="sec"><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))"><div class="card s"><h3>🚚 Butun respublika bo'ylab</h3><p class="sm muted">Viloyat va tuman bo'yicha yetkazib berish narxi savatda aniq hisoblanadi.</p></div><div class="card s"><h3>🛡 Ishonchli sotuvchilar</h3><p class="sm muted">«Tasdiqlangan» belgisi faqat hujjatlari admin tomonidan tekshirilgan do'konlarga beriladi.</p></div><div class="card s"><h3>↩ Qaytarish</h3><p class="sm muted">Yetkazilgan buyurtmani 14 kun ichida qaytarish so'rovi yuborish mumkin.</p></div></div></section>` });
+    body: h`<section class="hero" aria-label="Aksiyalar">${banners.results.length ? banners.results.map((b) => h`<div class="b" style="background:linear-gradient(135deg,${b.color} 0%,#171923 175%)"><h2>${b.title}</h2><p>${b.subtitle ?? ""}</p>${b.link ? h`<a class="btn" href="${b.link}">Ko'rish</a>` : ""}</div>`) : h`<div class="b" style="background:linear-gradient(135deg,#6D5CE7,#171923 175%)"><h2>IMPRO MARKET</h2><p>Sizning tanlovingiz. Bizning imkoniyatimiz.</p><a class="btn" href="/catalog">Katalogga o'tish</a></div>`}</section>
+    <nav class="cstrip" aria-label="Kategoriyalar">${cats.map((k: any) => h`<a class="cst" href="/catalog/${k.slug}"><i>${catIcon(k.slug, 26)}</i><span>${nm(k)}</span></a>`)}</nav>
+    ${any ? h`${sect("Chegirmadagi mahsulotlar", dealsP, "/catalog?sort=price_asc")}${sect("Eng ko'p sotilayotganlar", bestP, "/catalog?sort=popular")}${sect("Yangi mahsulotlar", freshP, "/catalog?sort=new")}${sect("Siz uchun tavsiya", recP, "/catalog?sort=rating")}` : emptyBox("🛒", "Hozircha mahsulotlar yo'q", "Birinchi sotuvchilar mahsulot qo'shishi bilan bu yerda paydo bo'ladi.", "/seller/register", "Sotuvchi bo'lish")}
+    ${stores.results.length ? h`<section class="sec"><div class="sec-h"><h2>Do'konlar</h2></div><div class="stores">${stores.results.map((st) => h`<a class="st" href="/store/${st.slug}"><span class="av">${(st.name ?? "?").slice(0, 1).toUpperCase()}</span><div class="grow"><b>${st.name}</b><div class="sm muted">${st.n} ta mahsulot</div>${st.verified_at ? h`<span class="verified">✔ Tasdiqlangan</span>` : h`<span class="sm muted">Tekshiruv jarayonida</span>`}</div></a>`)}</div></section>` : ""}
+    <section class="sec"><div class="trust"><div class="card"><span class="ic">${svg('<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/>')}</span><div><h3>Butun respublika bo'ylab</h3><p class="sm muted" style="margin:0">Yetkazib berish narxi viloyat bo'yicha savatda aniq hisoblanadi.</p></div></div><div class="card"><span class="ic">${svg('<path d="M12 3l8 3v6c0 4.500-3.200 8-8 9-4.800-1-8-4.500-8-9V6z"/><path d="m9 12 2 2 4-4"/>')}</span><div><h3>Ishonchli sotuvchilar</h3><p class="sm muted" style="margin:0">«Tasdiqlangan» belgisi faqat hujjatlari admin tomonidan tekshirilgan do'konlarga beriladi.</p></div></div><div class="card"><span class="ic">${svg('<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>')}</span><div><h3>Qaytarish</h3><p class="sm muted" style="margin:0">Yetkazilgan buyurtma uchun 14 kun ichida qaytarish so'rovi yuborish mumkin.</p></div></div></div></section>` });
 });
 
 // ───────── Catalog / category ─────────
@@ -72,14 +79,14 @@ async function catalogPage(c: C, slug?: string) {
   if (slug) { cat = await db.prepare("SELECT * FROM categories WHERE slug=? AND active=1").bind(slug).first(); if (!cat) return notFound(c); kids = (await db.prepare("SELECT * FROM categories WHERE parent_id=? AND active=1 ORDER BY sort").bind(cat.id).all()).results; if (cat.parent_id) parent = await db.prepare("SELECT * FROM categories WHERE id=?").bind(cat.parent_id).first(); }
   const ids = cat ? [cat.id, ...kids.map((k: any) => k.id)] : undefined;
   const r = await list(db, { ...readF(url), catIds: ids }); const favs = await favSet(c);
-  const base = slug ? `/catalog/${slug}` : "/catalog";
+  const base = slug ? `/catalog/${slug}` : "/catalog"; const fu = filtersUI(url, r.brands, base, false, r.total);
   const nm = (k: any) => (lang === "ru" && k.name_ru) || (lang === "en" && k.name_en) || k.name_uz;
   const roots = slug ? [] : (await topCats(db)); const origin = url.origin;
   return render(c, { title: cat ? nm(cat) : "Katalog", active: "catalog", canonical: origin + base + (r.page > 1 ? `?page=${r.page}` : ""), desc: cat ? `${nm(cat)} — IMPRO MARKET katalogi. ${r.total} ta mahsulot.` : "IMPRO MARKET mahsulotlar katalogi",
     ld: [{ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "Bosh sahifa", item: origin + "/" }, { "@type": "ListItem", position: 2, name: "Katalog", item: origin + "/catalog" }, ...(cat ? [{ "@type": "ListItem", position: 3, name: nm(cat), item: origin + base }] : [])] }],
-    body: h`<p class="crumbs"><a href="/">Bosh sahifa</a> / <a href="/catalog">Katalog</a>${parent ? h` / <a href="/catalog/${parent.slug}">${nm(parent)}</a>` : ""}${cat ? h` / ${nm(cat)}` : ""}</p><h1>${cat ? nm(cat) : "Barcha mahsulotlar"} <span class="muted sm">${r.total} ta</span></h1>
-    ${kids.length ? h`<div class="row" style="flex-wrap:wrap;margin-bottom:16px">${kids.map((k: any) => h`<a class="btn ghost sm" href="/catalog/${k.slug}">${nm(k)}</a>`)}</div>` : ""}${!slug ? h`<div class="row" style="flex-wrap:wrap;margin-bottom:16px">${roots.map((k: any) => h`<a class="btn ghost sm" href="/catalog/${k.slug}">${k.icon ?? ""} ${nm(k)}</a>`)}</div>` : ""}
-    <div class="layout"><aside>${filtersUI(url, r.brands, base)}</aside><section>${r.items.length ? h`${grid(r.items, favs, lang)}${pager(url, r.page, r.pages)}` : emptyBox("📦", "Mahsulot topilmadi", "Filtrlarni o'zgartirib ko'ring yoki boshqa kategoriyani tanlang.", base, "Filtrlarni tozalash")}</section></div>` });
+    body: h`<p class="crumbs"><a href="/">Bosh sahifa</a> / <a href="/catalog">Katalog</a>${parent ? h` / <a href="/catalog/${parent.slug}">${nm(parent)}</a>` : ""}${cat ? h` / ${nm(cat)}` : ""}</p><h1>${cat ? nm(cat) : "Barcha mahsulotlar"}</h1>
+    ${kids.length ? h`<div class="subcats">${kids.map((k: any) => h`<a href="/catalog/${k.slug}">${nm(k)}</a>`)}</div>` : ""}${!slug ? h`<div class="subcats">${roots.map((k: any) => h`<a href="/catalog/${k.slug}">${nm(k)}</a>`)}</div>` : ""}
+    <div class="layout"><aside>${fu.panel}</aside><section>${fu.bar}${r.items.length ? h`${grid(r.items, favs, lang)}${pager(url, r.page, r.pages)}` : emptyBox("📦", "Mahsulot topilmadi", "Filtrlarni o'zgartirib ko'ring yoki boshqa kategoriyani tanlang.", base, "Filtrlarni tozalash")}</section></div>` });
 }
 shop.get("/catalog", (c) => catalogPage(c));
 shop.get("/catalog/:slug", (c) => catalogPage(c, c.req.param("slug")));
@@ -88,7 +95,7 @@ shop.get("/catalog/:slug", (c) => catalogPage(c, c.req.param("slug")));
 shop.get("/search", async (c) => {
   const db = c.env.DB; const url = new URL(c.req.url); const q = (url.searchParams.get("q") ?? "").trim().slice(0, 80); const lang = c.get("lang"); const u = c.get("user");
   if (q.length < 2) return render(c, { title: "Qidiruv", noindex: true, body: emptyBox("🔍", "Qidirish uchun kamida 2 ta belgi kiriting", "Masalan: telefon, krossovka, noutbuk", "/catalog") });
-  const r = await list(db, { ...readF(url), q }); const favs = await favSet(c);
+  const r = await list(db, { ...readF(url), q }); const favs = await favSet(c); const fu2 = filtersUI(url, r.brands, "/search", true, r.total);
   await db.prepare("INSERT INTO search_log(user_id,q,results) VALUES(?,?,?)").bind(u?.id ?? null, q, r.total).run();
   let didYou = ""; let recs: any[] = [];
   if (!r.total) {
@@ -97,9 +104,9 @@ shop.get("/search", async (c) => {
     if (fixed !== norm(q)) didYou = fixed;
     recs = (await db.prepare(`${PRODUCT_SQL} ORDER BY p.sold_count DESC LIMIT 8`).all()).results;
   }
-  return render(c, { title: `«${q}» qidiruvi`, noindex: true, body: h`<h1>«${q}» bo'yicha natijalar <span class="muted sm">${r.total} ta</span></h1>
+  return render(c, { title: `«${q}» qidiruvi`, noindex: true, body: h`<h1>«${q}» bo'yicha natijalar</h1>
    ${didYou ? h`<div class="alert info">Balki siz <a style="font-weight:700;color:var(--v)" href="/search?q=${encodeURIComponent(didYou)}">${didYou}</a> deb qidirgandirsiz?</div>` : ""}
-   <div class="layout"><aside>${filtersUI(url, r.brands, "/search", true)}</aside><section>${r.items.length ? h`${grid(r.items, favs, lang)}${pager(url, r.page, r.pages)}` : h`${emptyBox("🔍", "Hech narsa topilmadi", "Boshqa so'z bilan urinib ko'ring. Quyida mashhur mahsulotlar:", "/catalog")}${grid(recs, favs, lang)}`}</section></div>` });
+   <div class="layout"><aside>${fu2.panel}</aside><section>${fu2.bar}${r.items.length ? h`${grid(r.items, favs, lang)}${pager(url, r.page, r.pages)}` : h`${emptyBox("🔍", "Hech narsa topilmadi", "Boshqa so'z bilan urinib ko'ring. Quyida mashhur mahsulotlar:", "/catalog")}${grid(recs, favs, lang)}`}</section></div>` });
 });
 shop.get("/search/suggest", async (c) => {
   const db = c.env.DB; const q = norm(c.req.query("q") ?? "").slice(0, 60); const u = c.get("user");
@@ -132,22 +139,22 @@ shop.get("/product/:slug", async (c) => {
   return render(c, { title, image: images[0], desc: `${title} — ${som(p.price)}. ${p.brand ?? ""} ${(p.description ?? "").slice(0, 120)}`, canonical: `${origin}/product/${p.slug}`,
     ld: [{ "@context": "https://schema.org", "@type": "Product", name: title, image: images.map((i) => (i.startsWith("http") ? i : origin + i)), description: p.description, sku: p.sku ?? String(p.id), brand: p.brand ? { "@type": "Brand", name: p.brand } : undefined, ...(p.rating_count ? { aggregateRating: { "@type": "AggregateRating", ratingValue: p.rating_avg, reviewCount: p.rating_count } } : {}), offers: { "@type": "Offer", priceCurrency: "UZS", price: p.price, availability: p.stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock", url: `${origin}/product/${p.slug}`, seller: { "@type": "Organization", name: p.store_name } } },
       { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "Bosh sahifa", item: origin + "/" }, { "@type": "ListItem", position: 2, name: p.cat_name, item: `${origin}/catalog/${p.cat_slug}` }, { "@type": "ListItem", position: 3, name: title, item: `${origin}/product/${p.slug}` }] }],
+    buybar: p.stock > 0 ? h`<div class="buybar"><div class="p"><b>${som(p.price)}</b>${disc ? h`<s>${som(p.old_price)}</s>` : ""}</div><button class="btn" type="button" data-add="${p.id}" data-qty="1">${IC.cart} Savatga</button></div>` : undefined,
     body: h`<p class="crumbs"><a href="/">Bosh sahifa</a> / <a href="/catalog/${p.cat_slug}">${p.cat_name}</a> / ${title}</p>
     <div class="pd"><div class="gal"><div class="main"><img id="mainImg" src="${images[0]}" alt="${title}" width="600" height="600" fetchpriority="high"></div>${images.length > 1 ? h`<div class="thumbs">${images.map((i, n) => h`<img src="${i}" data-thumb="${i}" class="${n ? "" : "on"}" alt="Rasm ${n + 1}" loading="lazy" width="64" height="64">`)}</div>` : ""}</div>
-    <div><h1 style="margin-top:0">${title}</h1><div class="row sm" style="flex-wrap:wrap">${p.rating_count ? h`${stars(p.rating_avg)} <b>${p.rating_avg.toFixed(1)}</b><span class="muted">· ${p.rating_count} ta sharh</span>` : h`<span class="muted">Hali sharhlar yo'q</span>`}<span class="muted">· SKU: ${p.sku ?? p.id}</span>${p.brand ? h`<span class="tag">${p.brand}</span>` : ""}</div>
-     <p style="white-space:pre-line">${p.description ?? ""}</p>
-     ${Object.keys(specs).length ? h`<h3>Texnik xususiyatlar</h3><div class="tw"><table>${Object.entries(specs).map(([k, v]) => h`<tr><th style="width:40%;text-transform:none;font-size:14px">${k}</th><td>${v}</td></tr>`)}</table></div>` : ""}
-     ${p.warranty_months ? h`<p class="sm">🛡 Kafolat: <b>${p.warranty_months} oy</b></p>` : ""}</div>
-    <aside class="buy"><div class="card"><div><span class="price" style="font-size:28px">${som(p.price)}</span> ${disc ? h`<span class="old">${som(p.old_price)}</span> <span class="tag bad">-${disc}%</span>` : ""}</div>
-     <p class="sm">${p.stock > 0 ? (p.stock <= 5 ? h`<span class="tag warn">Omborda ${p.stock} dona qoldi</span>` : h`<span class="tag ok">Omborda bor</span>`) : h`<span class="tag gray">Omborda yo'q</span>`}</p>
-     <p class="sm muted">🚚 ${reg}: ${zone ? som(zone.fee) : "narx savatda"} · ${zone?.eta_days ?? "2-5"} kun</p>
+    <div class="info">${p.brand ? h`<span class="tag" style="margin-bottom:8px">${p.brand}</span>` : ""}<h1>${title}</h1><div class="meta">${p.rating_count ? h`${stars(p.rating_avg)} <b>${p.rating_avg.toFixed(1)}</b><span class="muted">${p.rating_count} ta sharh</span>` : h`<span class="muted">Hali sharhlar yo'q</span>`}<span class="muted">SKU: ${p.sku ?? p.id}</span>${p.warranty_months ? h`<span class="tag ok">Kafolat ${p.warranty_months} oy</span>` : ""}</div>
+     <p style="white-space:pre-line;margin:16px 0">${p.description ?? ""}</p>
+     ${Object.keys(specs).length ? h`<h3>Texnik xususiyatlar</h3><dl class="specs" style="margin:0">${Object.entries(specs).map(([k, v]) => h`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>` : ""}</div>
+    <aside class="buy"><div class="card"><div class="pr">${som(p.price)}${disc ? h`<span class="old">${som(p.old_price)}</span>` : ""}</div>${disc ? h`<span class="tag bad" style="margin-top:8px">−${disc}% chegirma</span>` : ""}
+     <p class="sm" style="margin:12px 0 4px">${p.stock > 0 ? (p.stock <= 5 ? h`<span class="tag warn">Omborda ${p.stock} dona qoldi</span>` : h`<span class="tag ok">Omborda bor</span>`) : h`<span class="tag gray">Omborda yo'q</span>`}</p>
+     <p class="sm muted" style="margin:4px 0 16px">🚚 ${reg}: ${zone ? som(zone.fee) : "narx savatda"} · ${zone?.eta_days ?? "2-5"} kun</p>
      ${p.stock > 0 ? h`<form method="post" action="/cart/add" class="col" style="gap:12px"><input type="hidden" name="id" value="${p.id}"><div class="qty"><button type="button" data-qty-step="-1" aria-label="Kamaytirish">−</button><input name="qty" value="1" min="1" max="${p.stock}" inputmode="numeric" aria-label="Soni"><button type="button" data-qty-step="1" aria-label="Oshirish">+</button></div>
       <button class="btn block" type="button" data-add="${p.id}" data-qty="1">${IC.cart} Savatga qo'shish</button><button class="btn alt block" name="buy" value="1">Hozir xarid qilish</button></form>` : h`<button class="btn block off" disabled>Omborda yo'q</button>`}
      <div class="row" style="margin-top:12px"><button class="btn ghost sm grow" type="button" data-fav="${p.id}">${IC.heart} Sevimli</button><form method="post" action="/compare/toggle" class="grow"><input type="hidden" name="id" value="${p.id}"><button class="btn ghost sm block">${cmp ? "✓ Taqqoslashda" : "⇄ Taqqoslash"}</button></form></div></div>
-     <div class="card s" style="margin-top:12px"><div class="sm muted">Sotuvchi</div><h3><a href="/store/${p.store_slug}" style="color:var(--v)">${p.store_name}</a></h3>${p.verified_at ? h`<span class="verified">✔ Tasdiqlangan sotuvchi</span><div class="sm muted">Hujjatlari ${p.verified_at.slice(0, 10)} sanada tekshirilgan</div>` : h`<span class="tag gray">Hujjat tekshiruvi jarayonida</span>`}</div></aside></div>
+     <div class="card s" style="margin-top:12px"><div class="sm muted">Sotuvchi</div><h3 style="margin:2px 0 6px"><a href="/store/${p.store_slug}" style="color:var(--v)">${p.store_name}</a></h3>${p.verified_at ? h`<span class="verified">✔ Tasdiqlangan sotuvchi</span><div class="sm muted">Hujjatlari ${p.verified_at.slice(0, 10)} sanada tekshirilgan</div>` : h`<span class="tag gray">Hujjat tekshiruvi jarayonida</span>`}</div></aside></div>
     <section class="sec"><h2>Sharhlar</h2>${canReview ? h`<form method="post" action="/review" class="card s" style="margin-bottom:16px"><input type="hidden" name="item" value="${canReview}"><input type="hidden" name="slug" value="${p.slug}"><div class="f2"><div class="f"><label>Baho</label><select name="rating"><option value="5">★★★★★ 5</option><option value="4">★★★★ 4</option><option value="3">★★★ 3</option><option value="2">★★ 2</option><option value="1">★ 1</option></select></div><div class="f"><label>Sharh</label><textarea name="body" maxlength="1000" rows="2"></textarea></div></div><button class="btn sm">Sharh yuborish</button><span class="sm muted"> Sharh moderatsiyadan o'tgach ko'rinadi.</span></form>` : ""}
      ${revs.results.length ? revs.results.map((r) => h`<div class="card" style="margin-bottom:8px"><div class="row sm">${stars(r.rating)}<b>${r.name ?? "Xaridor"}</b><span class="verified">✔ Tasdiqlangan xarid</span><span class="muted right">${r.created_at.slice(0, 10)}</span></div><p style="margin:8px 0 0">${r.body ?? ""}</p></div>`) : h`<p class="muted">Hozircha sharhlar yo'q. Sharhni faqat mahsulotni olgan xaridorlar qoldira oladi.</p>`}</section>
-    ${sim.results.length ? h`<section class="sec"><h2>O'xshash mahsulotlar</h2>${grid(sim.results, favs, lang, "g5")}</section>` : ""}` });
+    ${sim.results.length ? h`<section class="sec"><div class="sec-h"><h2>O'xshash mahsulotlar</h2></div>${rail(sim.results, favs, lang)}</section>` : ""}` });
 });
 
 // ───────── Store ─────────
@@ -171,7 +178,7 @@ shop.get("/compare", async (c) => {
   const ids = (getCookie(c, "cmp") ?? "").split(",").map(Number).filter(Boolean).slice(0, 4);
   const items = ids.length ? (await c.env.DB.prepare(`${PRODUCT_SQL} AND p.id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all<any>()).results : [];
   const keys = [...new Set(items.flatMap((p) => Object.keys(p.specs ? JSON.parse(p.specs) : {})))];
-  return render(c, { title: "Taqqoslash", noindex: true, body: h`<h1>Mahsulotlarni taqqoslash</h1>${items.length < 2 ? emptyBox("⇄", "Taqqoslash uchun kamida 2 ta mahsulot tanlang", "Mahsulot sahifasidagi «Taqqoslash» tugmasini bosing.") : h`<div class="tw"><table><tr><th></th>${items.map((p) => h`<td><a href="/product/${p.slug}"><img src="${p.image || "/img/ph/x.svg"}" alt="" width="120" height="120" style="border-radius:12px"><b>${p.title}</b></a><form method="post" action="/compare/toggle"><input type="hidden" name="id" value="${p.id}"><button class="btn ghost sm">Olib tashlash</button></form></td>`)}</tr>
+  return render(c, { title: "Taqqoslash", noindex: true, body: h`<h1>Mahsulotlarni taqqoslash</h1>${items.length < 2 ? emptyBox("⇄", "Taqqoslash uchun kamida 2 ta mahsulot tanlang", "Mahsulot sahifasidagi «Taqqoslash» tugmasini bosing.") : h`<div class="tw"><table class="wide"><tr><th></th>${items.map((p) => h`<td><a href="/product/${p.slug}"><img src="${p.image || "/img/ph/x.svg"}" alt="" width="120" height="120" style="border-radius:12px"><b>${p.title}</b></a><form method="post" action="/compare/toggle"><input type="hidden" name="id" value="${p.id}"><button class="btn ghost sm">Olib tashlash</button></form></td>`)}</tr>
     <tr><th>Narx</th>${items.map((p) => h`<td><b>${som(p.price)}</b></td>`)}</tr><tr><th>Brend</th>${items.map((p) => h`<td>${p.brand ?? "—"}</td>`)}</tr><tr><th>Reyting</th>${items.map((p) => h`<td>${p.rating_count ? p.rating_avg.toFixed(1) + " (" + p.rating_count + ")" : "—"}</td>`)}</tr><tr><th>Omborda</th>${items.map((p) => h`<td>${p.stock > 0 ? "Bor" : "Yo'q"}</td>`)}</tr><tr><th>Kafolat</th>${items.map((p) => h`<td>${p.warranty_months ? p.warranty_months + " oy" : "—"}</td>`)}</tr>
     ${keys.map((k) => h`<tr><th>${k}</th>${items.map((p) => h`<td>${(p.specs ? JSON.parse(p.specs) : {})[k] ?? "—"}</td>`)}</tr>`)}</table></div>`}` });
 });
