@@ -96,8 +96,8 @@ function addTiles(map,style,opts){
     const pv=chain[i],sat=pv==='sat',retina=!!MP.RETINA[pv]&&!!(L.Browser&&L.Browser.retina);
     // {r} -> '@2x' (CARTO retina: 1 so'rov = 512px rasm, 256 CSS px'da o'tkir); boshqa provayderlarda r='' (detectRetina ishlatilmaydi: plitkalar soni 4x oshmasin)
     layer=L.tileLayer(`/tiles/${pv}/{z}/{x}/{y}{r}{q}`,{
-      r:retina?'@2x':'',q:opts.bust?'?b=1':'',maxZoom:20,maxNativeZoom:19,minZoom:3,
-      attribution:sat?'&copy; Esri, Maxar':'&copy; OpenStreetMap &copy; CARTO',
+      r:retina?'@2x':'',q:opts.bust?'?b=1&v=2':'?v=2',maxZoom:20,maxNativeZoom:19,minZoom:3,
+      attribution:sat?'&copy; Esri, Maxar':'&copy; OpenStreetMap &copy; Esri',
       className:'mp-tl mp-tl-'+pv+(style==='dark'&&pv!=='dark'?' mp-inv':''),keepBuffer:2,updateWhenZooming:false
     }).addTo(map);
     // Diqqat: errorTileUrl qo'ymaymiz — Leaflet 1.9 emptyImageUrl bilan almashtirilgan plitkalar uchun tileerror BERMAYDI

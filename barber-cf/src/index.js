@@ -894,6 +894,7 @@ const TILE_SRC = {
   cl1: (z, x, y, r) => `https://${'abc'[(x + y) % 3]}.basemaps.cartocdn.com/light_all/${z}/${x}/${y}${R2(r)}.png`,
   osm: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
   est: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`,
+  ed1: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/${z}/${y}/${x}`,
   esri1: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
   esri2: (z, x, y) => `https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
   esri3: (z, x, y) => `https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
@@ -901,9 +902,10 @@ const TILE_SRC = {
 // Har bir uslub uchun nomzod manbalar. `own` — shu uslubning o'zi (zaxira domen bilan), `alt` — boshqa uslub (oxirgi chora; butun xarita bir xil bo'lib qolishi uchun faqat
 // "yorug'" uslublarda). dark uchun alt YO'Q: yorug' plitka qorong'i xaritada dog' bo'lib ko'rinadi — mijoz butun qatlamni (osm + inversiya) almashtiradi.
 const TILE_CHAIN = {
-  voyager: { own: ['cv1', 'cv2'], alt: ['cl1', 'osm', 'est'] },
-  dark: { own: ['cd1', 'cd2'], alt: [] },
-  osm: { own: ['osm'], alt: ['cv1', 'cl1', 'est'] },
+  // CARTO basemaps endi API kalit talab qiladi ("API KEY REQUIRED" yozuvli rasm 200 bilan qaytadi) — zanjirdan olib tashlandi
+  voyager: { own: ['est', 'osm'], alt: [] },
+  dark: { own: ['ed1'], alt: [] },
+  osm: { own: ['osm', 'est'], alt: [] },
   sat: { own: ['esri1', 'esri2', 'esri3'], alt: [] },
 };
 // env.TILE_STUB (faqat lokal test): har bir manba id si uchun `${TILE_STUB}/${id}/z/x/y`
