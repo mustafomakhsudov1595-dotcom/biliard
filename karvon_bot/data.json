@@ -1,0 +1,71 @@
+{
+  "contacts": {
+    "phone": "+998 91 097 73 73",
+    "phone2": "+998 50 571 73 73",
+    "manager": "+998 94 008 73 73",
+    "tg": "@sauna_karvon_saroy",
+    "channel": "@Karvon_Saroy_Sauna",
+    "reviews": "@karvon_saroy_otziv",
+    "instagram": "karvon_saroy_sauna",
+    "address_uz": "Farg'ona viloyati, Marg'ilon, Moljal, poyezd vokzali yonida",
+    "address_ru": "Ферганская область, Маргилан, Молжал, возле ж/д вокзала"
+  },
+  "tariffs": [
+    { "id": "set1", "price": 1450000, "uz": "12 kishilik dum shorva seti", "ru": "Сет на 12 персон: дум шурпа" },
+    { "id": "set2", "price": 1790000, "uz": "10 kishilik osh seti", "ru": "Сет на 10 персон: плов" },
+    { "id": "set3", "price": 1990000, "uz": "Siltama seti", "ru": "Сет «Силтама»" },
+    { "id": "set4", "price": 2090000, "uz": "Pirojok seti", "ru": "Сет «Пирожок»" }
+  ],
+  "dishes": {
+    "uz": ["Dum shorva", "Osh", "Siltama", "Pirojok", "Grafin moxito", "Firmenniy choy", "Non (4 dona)", "Pista", "Bodom"],
+    "ru": ["Дум шурпа", "Плов", "Силтама", "Пирожок", "Графин мохито", "Фирменный чай", "Лепёшки (4 шт.)", "Фисташки", "Миндаль"]
+  },
+  "t": {
+    "uz": {
+      "choose_lang": "Tilni tanlang / Выберите язык",
+      "welcome": "<b>Karvon Saroy</b>ga xush kelibsiz!\nSauna, yopiq basseyn va hammom. Ish vaqti: 24/7.",
+      "btn": { "book": "📅 Bron qilish", "tariffs": "💎 Tariflar", "menu": "🍽 Taomlar", "contacts": "📞 Aloqa", "address": "📍 Manzil", "app": "✨ Mini App", "lang": "🌐 Til" },
+      "tariffs_head": "<b>Setlar</b> (hammasi 2 soatlik):",
+      "som": "so'm",
+      "menu_head": "<b>Taomlar:</b>",
+      "contacts": "<b>Aloqa</b>\nBron: {phone}\nQo'shimcha: {phone2}\nMenejer (faqat taklif/shikoyat): {manager}\nTelegram: {tg}\nKanal: {channel}\nSharhlar: {reviews}\nInstagram: {instagram}",
+      "address": "<b>Manzil</b>\n{address}",
+      "ask_date": "Sanani yozing (KK.OO yoki KK.OO.YYYY), masalan 25.12",
+      "ask_time": "Soatni yozing (SS:DD), masalan 20:00",
+      "ask_guests": "Necha kishi? (1–30)",
+      "ask_name": "Ismingiz?",
+      "ask_phone": "Telefon raqamingiz? (+998...)",
+      "ask_tariff": "Setni tanlang:",
+      "bad": "Noto'g'ri format, qayta yozing.",
+      "confirm": "<b>Bronni tekshiring</b>\nSana: {date}\nSoat: {time}\nMehmonlar: {guests}\nIsm: {name}\nTel: {phone}\nSet: {tariff}",
+      "yes": "✅ Tasdiqlash", "cancel": "❌ Bekor qilish",
+      "sent": "Arizangiz yuborildi (№{id}). Administrator tez orada bog'lanadi.",
+      "cancelled": "Bekor qilindi.",
+      "st_ok": "✅ Bron №{id} tasdiqlandi.",
+      "st_no": "❌ Bron №{id} rad etildi. Aloqa: {phone}"
+    },
+    "ru": {
+      "choose_lang": "Tilni tanlang / Выберите язык",
+      "welcome": "Добро пожаловать в <b>Karvon Saroy</b>!\nСауна, закрытый бассейн и хаммам. Работаем 24/7.",
+      "btn": { "book": "📅 Бронь", "tariffs": "💎 Тарифы", "menu": "🍽 Блюда", "contacts": "📞 Контакты", "address": "📍 Адрес", "app": "✨ Mini App", "lang": "🌐 Язык" },
+      "tariffs_head": "<b>Сеты</b> (все на 2 часа):",
+      "som": "сум",
+      "menu_head": "<b>Блюда:</b>",
+      "contacts": "<b>Контакты</b>\nБронь: {phone}\nДоп.: {phone2}\nМенеджер (только предложения/жалобы): {manager}\nTelegram: {tg}\nКанал: {channel}\nОтзывы: {reviews}\nInstagram: {instagram}",
+      "address": "<b>Адрес</b>\n{address}",
+      "ask_date": "Введите дату (ДД.ММ или ДД.ММ.ГГГГ), например 25.12",
+      "ask_time": "Введите время (ЧЧ:ММ), например 20:00",
+      "ask_guests": "Сколько человек? (1–30)",
+      "ask_name": "Ваше имя?",
+      "ask_phone": "Ваш телефон? (+998...)",
+      "ask_tariff": "Выберите сет:",
+      "bad": "Неверный формат, введите снова.",
+      "confirm": "<b>Проверьте бронь</b>\nДата: {date}\nВремя: {time}\nГостей: {guests}\nИмя: {name}\nТел: {phone}\nСет: {tariff}",
+      "yes": "✅ Подтвердить", "cancel": "❌ Отмена",
+      "sent": "Заявка отправлена (№{id}). Администратор скоро свяжется.",
+      "cancelled": "Отменено.",
+      "st_ok": "✅ Бронь №{id} подтверждена.",
+      "st_no": "❌ Бронь №{id} отклонена. Контакт: {phone}"
+    }
+  }
+}

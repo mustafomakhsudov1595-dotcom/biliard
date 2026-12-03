@@ -1,0 +1,15 @@
+name = "karvon-saroy-bot"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
+[[kv_namespaces]]
+binding = "DB"
+id = "BU_YERGA_KV_ID"
+
+[vars]
+ADMIN_IDS = ""
