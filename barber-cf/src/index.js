@@ -397,11 +397,12 @@ async function genStyle(env, img, style, size) {
     if (!r.ok) { if (best) break; throw new Error(j.error?.message?.slice(0, 160) || 'Rasm yaratilmadi'); }
     const out = j.data[0].b64_json;
     let v = null;
-    try {
+    if (env.ANTHROPIC_API_KEY) try {
       v = jsonOf(await claude(env, { max: 300, system: `Siz qat'iy sifat nazoratchisisiz. 1-rasm asl, 2-rasm AI tahriri. Faqat JSON: {"same_person":bool,"only_hair_changed":bool,"matches_style":bool,"realistic":bool,"issues":"qisqa"}. same_person faqat yuz aniq o'sha odam bo'lsa true (yosh, qosh, ko'z, burun, jag', soqol). Shubha bo'lsa false.`,
         messages: [{ role: 'user', content: [imgBlock(img), { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: out } }, { type: 'text', text: `Kerakli uslub: ${style}` }] }] }));
     } catch { /* tekshiruv ishlamasa ham natijani qaytaramiz */ }
     const ok = !!v && v.same_person && v.only_hair_changed && v.matches_style && v.realistic;
+    if (!env.ANTHROPIC_API_KEY) { best = { image: out, verified: false, checked: false }; break; } // tekshiruvchi (Claude) yo'q: ortiqcha sarf qilmaymiz
     if (!best || ok) best = { image: out, verified: ok, checked: !!v };
     if (ok) break;
   }
