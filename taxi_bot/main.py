@@ -1,8 +1,11 @@
 import asyncio
 import logging
+import os
+import ssl
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
+from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.enums import ParseMode
 from aiogram.types import BotCommand
 
@@ -16,7 +19,12 @@ async def main():
         raise SystemExit("BOT_TOKEN topilmadi. .env faylga yozing (.env.example ga qarang).")
     logging.basicConfig(level=logging.INFO)
     db.init()
-    bot = Bot(config.BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    # Proksi/maxsus CA (masalan, bulutli muhit) bo'lsa — ishlatamiz
+    session = AiohttpSession(proxy=os.getenv("HTTPS_PROXY") or None)
+    ca = os.getenv("SSL_CERT_FILE")
+    if ca and os.path.exists(ca):
+        session._connector_init["ssl"] = ssl.create_default_context(cafile=ca)
+    bot = Bot(config.BOT_TOKEN, session=session, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     dp = Dispatcher()
     dp.include_router(router)
     await bot.set_my_commands([
