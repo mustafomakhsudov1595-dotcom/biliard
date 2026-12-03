@@ -397,12 +397,11 @@ async function genStyle(env, img, style, size) {
     if (!r.ok) { if (best) break; throw new Error(j.error?.message?.slice(0, 160) || 'Rasm yaratilmadi'); }
     const out = j.data[0].b64_json;
     let v = null;
-    if (env.ANTHROPIC_API_KEY) try {
+    try {
       v = jsonOf(await claude(env, { max: 300, system: `Siz qat'iy sifat nazoratchisisiz. 1-rasm asl, 2-rasm AI tahriri. Faqat JSON: {"same_person":bool,"only_hair_changed":bool,"matches_style":bool,"realistic":bool,"issues":"qisqa"}. same_person faqat yuz aniq o'sha odam bo'lsa true (yosh, qosh, ko'z, burun, jag', soqol). Shubha bo'lsa false.`,
         messages: [{ role: 'user', content: [imgBlock(img), { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: out } }, { type: 'text', text: `Kerakli uslub: ${style}` }] }] }));
     } catch { /* tekshiruv ishlamasa ham natijani qaytaramiz */ }
     const ok = !!v && v.same_person && v.only_hair_changed && v.matches_style && v.realistic;
-    if (!env.ANTHROPIC_API_KEY) { best = { image: out, verified: false, checked: false }; break; } // tekshiruvchi (Claude) yo'q: ortiqcha sarf qilmaymiz
     if (!best || ok) best = { image: out, verified: ok, checked: !!v };
     if (ok) break;
   }
@@ -436,7 +435,7 @@ async function runStyleJob(env, job) {
       } catch (e) { errs.push([i + 1, String(e.message).slice(0, 120)]); }
     }));
     if (okc) for (const [i, msg] of errs) await say(env, chat, T(l, 'styleFail', { i, msg }));
-    else if (errs.length) { const why = esc(errs[0][1]); await say(env, chat, (l === 'ru' ? 'Не удалось нарисовать варианты. Причина: ' : "Rasmlar chizilmadi. Sabab: ") + `<code>${why}</code>` + (env.OPENAI_API_KEY ? '' : (l === 'ru' ? '\nАнализ и советы выше остаются в силе.' : "\nYuqoridagi tahlil va tavsiyalar kuchda."))); }
+    else if (errs.length) await say(env, chat, l === 'ru' ? 'Не удалось нарисовать варианты: модель генерации сейчас недоступна. Анализ и советы выше остаются в силе — покажите их барберу.' : "Rasmda chizish hozircha ishlamadi: rasm modeli mavjud emas. Yuqoridagi tahlil va tavsiyalar kuchda — barberga ko'rsating.");
     await say(env, chat, T(l, okc ? 'jobDone' : 'jobNone'));
   } catch (e) { await say(env, chat, T(l, 'jobErr', { msg: String(e.message).slice(0, 150) })); }
 }
