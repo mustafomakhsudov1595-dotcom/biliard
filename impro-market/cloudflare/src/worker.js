@@ -12,7 +12,7 @@ export default {
       const { initData } = await req.json().catch(() => ({}));
       const user = await verifyInitData(initData, env.BOT_TOKEN);
       if (!user) return json({ error: "invalid_init_data" }, 401);
-      return json({ user: { id: user.id, first_name: user.first_name, username: user.username, language_code: user.language_code } });
+      return json({ user: { id: user.id, first_name: user.first_name, last_name: user.last_name, username: user.username, language_code: user.language_code } });
     }
 
     // Bot webhook: /start opens the Mini App.

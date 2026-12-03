@@ -20,7 +20,7 @@ const tg=window.Telegram?.WebApp,s=document.getElementById("status");
  tg.ready();tg.expand();
  try{const r=await fetch("/api/auth/telegram",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({initData:tg.initData})});
   const d=await r.json();
-  if(r.ok){s.className="ok";s.textContent="Salom, "+d.user.first_name+"! Telegram orqali tasdiqlandi."}
+  if(r.ok){s.className="ok";const u=d.user,clean=x=>(x||"").replace(/[^\p{L}\p{N}]/gu,"")?(x||"").trim():"";const nm=clean(u.first_name)||clean(u.last_name)||(u.username?"@"+u.username:"")||"do'st";s.textContent="Salom, "+nm+"! Telegram orqali tasdiqlandi."}
   else{s.className="err";s.textContent=d.error==="bot_not_configured"?"Bot hali ulanmagan.":"Tasdiqlash muvaffaqiyatsiz."}
  }catch{s.className="err";s.textContent="Tarmoq xatosi."}
 })();
