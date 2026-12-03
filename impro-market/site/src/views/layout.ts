@@ -2,6 +2,7 @@ import { h, raw, e, som, Raw } from "../lib/h";
 import { tr, LANGS } from "../lib/i18n";
 import type { Vars } from "../lib/types";
 import { catIcon, LOGO } from "./icons";
+import { ROLE_LABELS } from "../lib/rbac";
 
 export const IC = {
   heart: raw('<svg class="ico" viewBox="0 0 24 24"><path d="M12 21s-7-4.6-9.3-9A5.2 5.2 0 0 1 12 6.5 5.2 5.2 0 0 1 21.3 12C19 16.4 12 21 12 21z"/></svg>'),
@@ -31,7 +32,19 @@ export function productCard(p: any, favs: Set<number>, lang = "uz") {
     </div></article>`;
 }
 
+function workLayout(x: Ctx, p: Page): string {
+  const u = x.v.user; const admin = x.path.startsWith("/admin"); const label = admin ? "Admin panel" : "Seller Center";
+  const logo = raw(LOGO.s.replace(/#171923/g, "#ffffff"));
+  return "<!doctype html>" + h`<html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow">
+<title>${p.title.includes("IMPRO") ? p.title : p.title + " — IMPRO MARKET"}</title><meta name="theme-color" content="#171923"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="/app.css?v=3"></head>
+<body class="work"><header class="wtop"><div class="wi"><a href="${admin ? "/admin/dashboard" : "/seller/dashboard"}" class="wlogo" aria-label="IMPRO MARKET">${logo}</a><span class="wbadge">${label}</span><span class="grow"></span>
+${u && (u.role === "admin" || u.role === "seller") ? h`<a class="wl" href="/" target="_blank" rel="noopener">Saytni ko'rish ↗</a><span class="wu">${e((u.name || "Foydalanuvchi").split(" ")[0])}${u.admin_role ? h` · ${ROLE_LABELS[u.admin_role] ?? u.admin_role}` : ""}</span><form method="post" action="/logout" style="margin:0"><button class="wout">Chiqish</button></form>` : h`<a class="wl" href="/">← Saytga qaytish</a>`}</div></header>
+<main class="wmain" id="main">${x.flash ? h`<div class="alert ${x.flash.t}" role="status">${x.flash.m}</div>` : ""}${p.body}</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div><script src="/app.js?v=3" defer></script></body></html>`.s;
+}
 export function layout(x: Ctx, p: Page): string {
+  if (/^\/(admin|seller)(\/|$)/.test(x.path)) return workLayout(x, p);
   const lang = x.v.lang; const u = x.v.user; const T = (k: string) => tr(lang, k);
   const cn = (k: string, r: any) => (lang === "ru" && r.name_ru) || (lang === "en" && r.name_en) || r.name_uz;
   const isStaff = u && (u.role === "admin" || u.role === "seller");
@@ -44,7 +57,7 @@ export function layout(x: Ctx, p: Page): string {
 <meta property="og:title" content="${p.title}"><meta property="og:description" content="${desc}"><meta property="og:type" content="website"><meta property="og:site_name" content="IMPRO MARKET"><meta property="og:url" content="${canon}"><meta property="og:image" content="${p.image ? (p.image.startsWith("http") ? p.image : x.origin + p.image) : x.origin + "/logo.png"}">
 <meta name="theme-color" content="#6D5CE7"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=2">${(p.ld ?? []).map((j) => raw(`<script type="application/ld+json">${JSON.stringify(j).replace(/</g, "\\u003c")}</script>`))}</head><body>
+<link rel="stylesheet" href="/app.css?v=3">${(p.ld ?? []).map((j) => raw(`<script type="application/ld+json">${JSON.stringify(j).replace(/</g, "\\u003c")}</script>`))}</head><body>
 <div class="announce">${T("announce")} · <b>${T("tagline")}</b></div>
 <header class="top"><div class="wrap"><div class="hd">
  <a href="/" class="logo" aria-label="IMPRO MARKET">${LOGO}</a>
@@ -68,5 +81,5 @@ ${x.demo ? h`<div class="demo">DEMO: bu saytdagi do'konlar va mahsulotlar sinov 
  <div><h4>Huquqiy</h4><a href="/legal/offer">Ommaviy oferta</a><a href="/legal/privacy">Maxfiylik siyosati</a><a href="/legal/returns">Qaytarish siyosati</a></div></div>
  <p class="sm" style="margin-top:24px">© ${new Date().getFullYear()} IMPRO MARKET · O'zbekiston</p></div></footer>
 <nav class="bnav" aria-label="Mobil">${nav("/", T("home"), IC.home, "home")}${nav("/catalog", T("catalog"), IC.grid, "catalog")}${nav("/cart", T("cart"), IC.cart, "cart", x.cartCount)}${nav("/wishlist", T("fav"), IC.heart, "fav")}${nav(u ? "/account" : "/login", u ? T("profile") : T("login"), IC.user, "account")}</nav>
-${p.buybar ?? ""}<div class="toast" id="toast" role="status" aria-live="polite"></div><script src="/app.js?v=2" defer></script></body></html>`.s;
+${p.buybar ?? ""}<div class="toast" id="toast" role="status" aria-live="polite"></div><script src="/app.js?v=3" defer></script></body></html>`.s;
 }

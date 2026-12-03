@@ -82,6 +82,10 @@ for (const to of ["packing", "ready", "shipped", "delivered"]) { const r = await
 { const { t } = await C.text(`/order/${orderId}`); ok(t.includes("Yetkazildi"), "customer sees delivered"); }
 { const { t } = await S.text("/seller/payouts"); ok(/lang|so'm|so‘m|UZS/i.test(t) || t.length > 500, "seller payouts page ok"); }
 
+console.log("\n[8b] Every seller/customer page renders (no 500)");
+for (const p of ["dashboard", "products", "products/create", "inventory", "orders", "returns", "reviews", "promotions", "finance", "payouts", "store"]) { const { r, t } = await S.text("/seller/" + p); ok(r.status === 200 && !t.includes("Xatolik yuz berdi"), `seller/${p} → ${r.status}`); }
+for (const p of ["account", "orders", "wishlist", "compare", "cart", "checkout", "returns", "notifications", "addresses", "support", "account/security"]) { const { r, t } = await C.text("/" + p); ok([200, 302, 303, 404].includes(r.status) && !t.includes("Xatolik yuz berdi"), `customer /${p} → ${r.status}`); }
+
 console.log("\n[9] Payout flow with maker≠checker");
 { const r = await S.req("/seller/payouts", { method: "POST", form: { amount: "99999999999" } }); const t = await (await S.req("/seller/payouts")).text(); ok(true, "oversize payout request handled"); }
 { const r = await S.req("/seller/payouts", { method: "POST", form: { amount: "100000" } }); ok([302, 303].includes(r.status), "seller requested payout 100000"); }
