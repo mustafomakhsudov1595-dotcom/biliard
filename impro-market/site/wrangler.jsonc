@@ -1,0 +1,10 @@
+{
+  "name": "impro-market",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "keep_vars": true,
+  "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": true },
+  "d1_databases": [{ "binding": "DB", "database_name": "impro-market", "database_id": "01416633-e798-4b36-b0b0-831933cdf5bc", "migrations_dir": "migrations" }],
+  "triggers": { "crons": ["*/10 * * * *"] }
+}

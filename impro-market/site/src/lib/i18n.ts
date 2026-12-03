@@ -1,0 +1,7 @@
+const D: Record<string, Record<string, string>> = {
+  uz: { search: "Mahsulot, brend yoki kategoriya qidiring", find: "Qidirish", home: "Bosh sahifa", catalog: "Katalog", cart: "Savat", fav: "Sevimlilar", profile: "Profil", login: "Kirish", register: "Ro'yxatdan o'tish", orders: "Buyurtmalar", sell: "Sotuvchi bo'ling", add: "Savatga", buy: "Hozir xarid qilish", all: "Hammasi", logout: "Chiqish", delivery: "Yetkazib berish", announce: "Butun O'zbekiston bo'ylab yetkazib berish", tagline: "Sizning tanlovingiz. Bizning imkoniyatimiz.", compare: "Taqqoslash" },
+  ru: { search: "Ищите товар, бренд или категорию", find: "Найти", home: "Главная", catalog: "Каталог", cart: "Корзина", fav: "Избранное", profile: "Профиль", login: "Войти", register: "Регистрация", orders: "Заказы", sell: "Стать продавцом", add: "В корзину", buy: "Купить сейчас", all: "Все", logout: "Выйти", delivery: "Доставка", announce: "Доставка по всему Узбекистану", tagline: "Ваш выбор. Наша возможность.", compare: "Сравнить" },
+  en: { search: "Search products, brands or categories", find: "Search", home: "Home", catalog: "Catalog", cart: "Cart", fav: "Wishlist", profile: "Profile", login: "Log in", register: "Sign up", orders: "Orders", sell: "Become a seller", add: "Add to cart", buy: "Buy now", all: "All", logout: "Log out", delivery: "Delivery", announce: "Delivery across Uzbekistan", tagline: "Your choice. Our opportunity.", compare: "Compare" },
+};
+export const tr = (lang: string, k: string) => D[lang]?.[k] ?? D.uz[k] ?? k;
+export const LANGS = ["uz", "ru", "en"];
