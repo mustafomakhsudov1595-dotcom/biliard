@@ -1,3 +1,4 @@
+import logging
 import re
 
 from aiogram import Bot, F, Router
@@ -406,9 +407,10 @@ def admin_kb(o) -> InlineKeyboardMarkup | None:
     else:
         return None
     u = db.get_user(o["tg_id"])
-    link = f"https://t.me/{u['username']}" if u and u["username"] else f"tg://user?id={o['tg_id']}"
     mk = b.as_markup()
-    mk.inline_keyboard.append([InlineKeyboardButton(text="💬 Mijozga yozish", url=link)])
+    # tg://user havolasi maxfiylik tufayli xato berishi mumkin — faqat @username bo'lsa tugma qo'shamiz
+    if u and u["username"]:
+        mk.inline_keyboard.append([InlineKeyboardButton(text="💬 Mijozga yozish", url=f"https://t.me/{u['username']}")])
     return mk
 
 
@@ -418,10 +420,14 @@ async def notify_admins(bot: Bot, oid: int):
     for t in targets():
         try:
             await bot.send_message(t, "🔔 <b>YANGI BUYURTMA</b>\n\n" + ui.order_card(o, u), reply_markup=admin_kb(o))
-            if o["from_lat"] is not None:
-                await bot.send_location(t, o["from_lat"], o["from_lon"])
         except Exception:
-            pass
+            logging.exception("Buyurtma %s ni %s ga yuborib bo'lmadi", oid, t)
+            continue
+        if o["from_lat"] is not None:
+            try:
+                await bot.send_location(t, o["from_lat"], o["from_lon"])
+            except Exception:
+                logging.exception("Lokatsiya yuborilmadi")
 
 
 @router.message(Command("setgroup"))

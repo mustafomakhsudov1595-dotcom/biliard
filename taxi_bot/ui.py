@@ -71,7 +71,7 @@ def order_card(o, admin_user=None) -> str:
     rows = []
     if admin_user:
         u = admin_user
-        rows.append(f"👤 <b>{h(u['name'])}</b>" + (f"  ·  @{h(u['username'])}" if u["username"] else ""))
+        rows.append(f"👤 <b><a href=\"tg://user?id={u['tg_id']}\">{h(u['name'])}</a></b>" + (f"  ·  @{h(u['username'])}" if u["username"] else ""))
         if u["phone"] and u["phone"] != o.get("phone"):
             rows.append(f"📱 Profil raqami: <b>{h(u['phone'])}</b>")
     if o.get("direction"):
