@@ -324,26 +324,57 @@ const STY = {
   quiff: ['Kvif', 'Квифф', 'quiff hairstyle, voluminous front lifted up, short tapered sides', "peshona tepasida hajm — yuzga balandlik va dinamika beradi", 'объём спереди добавляет высоту и динамику'],
   fcrop: ['Fransuz krop', 'Французский кроп', 'french crop, short forward fringe, skin fade on the sides', "qisqa peshona popugi yuzning uzun qismini muvozanatlaydi", 'короткая чёлка вперёд уравновешивает вытянутые пропорции'],
   flow: ["O'rta uzun soch", 'Средняя длина', 'medium length layered hair, swept back naturally, soft flow', "yumshoq qatlamlar chiziqlarni yumshatadi", 'мягкие слои смягчают черты лица'],
+  tfringe: ['Taper fade + teksturali popuk', 'Тейпер-фейд с текстурной чёлкой', 'taper fade on the sides with a textured, slightly messy forward fringe covering the upper part of the forehead, medium-short length on top', "peshonani qisman yopib, yuz nisbatini muvozanatlaydi — hozirgi eng ommabop uslub", 'частично прикрывает лоб и балансирует пропорции — самый популярный сейчас стиль'],
+  comma: ['Koreyscha comma hair', 'Корейская чёлка «запятая»', 'Korean comma hair: soft see-through fringe curving like a comma over the forehead, medium-length top, short tapered sides', "yengil egilgan popuk peshonani yumshoq ochadi, toza va yosh ko'rinish beradi", 'лёгкая чёлка-запятая мягко открывает лоб, выглядит свежо и молодо'],
+  euro: ['Yevrokat (o\'rtadan ajratilgan)', 'Евро-кат (центральный пробор)', 'modern curtain hair with a center part, medium length, soft texture, tapered sides', "o'rtadan ajratilgan yumshoq soch yuz chiziqlarini ramkalaydi", 'мягкие пряди с центральным пробором обрамляют лицо'],
+  twob: ['Two-block (ikki qatlamli)', 'Двухблочная стрижка', 'two-block haircut: short faded back and sides, longer textured top falling forward naturally', "yon tomonlari qisqa, tepasi uzunroq — zamonaviy va parvarishi oson", 'короткие бока и длиннее верх — современно и легко в укладке'],
+  slick: ['Slick back (orqaga taralgan)', 'Слик-бэк', 'natural slicked back hair with soft texture, tapered sides, not too glossy', "toza, tartibli va ishonchli ko'rinish", 'аккуратный и уверенный образ'],
   bob: ['Kare (bob)', 'Каре (боб)', "chin length bob haircut, smooth and shiny", "jag' chizig'ini ta'kidlaydi, parvarishi oson", 'подчёркивает линию челюсти, легко укладывать'],
   layers: ['Uzun qatlamli soch', 'Длинные слои', 'long layered hair with soft face framing layers', "qatlamlar yuz atrofida yumshoq ramka hosil qiladi", 'слои мягко обрамляют лицо'],
   pixie: ['Pixie (qisqa)', 'Пикси', 'short pixie haircut with textured top', "yuz xususiyatlarini ochib, zamonaviy ko'rinish beradi", 'открывает черты лица, выглядит современно'],
   lob: ["Lob (o'rta kare)", 'Лоб (удлинённое каре)', 'long bob (lob) haircut at shoulder length, soft waves', "universal va yumshoq, ko'pchilik yuzga yarashadi", 'универсальный и мягкий, подходит большинству'],
 };
-const SHAPE_STY = { oval: ['quiff', 'side', 'crop', 'under', 'fcrop', 'pomp'], round: ['pomp', 'quiff', 'under', 'side', 'crop', 'fcrop'], square: ['side', 'crop', 'fcrop', 'buzz', 'quiff', 'under'], rectangle: ['fcrop', 'crop', 'side', 'flow', 'buzz', 'under'], heart: ['flow', 'side', 'crop', 'fcrop', 'quiff', 'under'], diamond: ['fcrop', 'crop', 'flow', 'quiff', 'side', 'under'], triangle: ['quiff', 'pomp', 'crop', 'under', 'side', 'fcrop'] };
-// sochning hozirgi turi/zichligi/uzunligiga REAL mos kelmaydigan uslublar chiqarib tashlanadi
-const avoidFor = (ht, hl, hd) => new Set([...(hd === 'thin' ? ['pomp', 'quiff'] : []), ...(ht === 'curly' ? ['under', 'pomp', 'fcrop'] : []), ...(hl === 'short' ? ['flow'] : []), ...(ht === 'straight' && hd === 'thick' ? [] : [])]);
+const FIT = {
+  crop: { oval: 3, round: 2, square: 3, rectangle: 2, heart: 2, diamond: 3, triangle: 2 }, side: { oval: 3, round: 2, square: 3, rectangle: 2, heart: 2, diamond: 1, triangle: 2 },
+  pomp: { oval: 2, round: 3, square: 1, rectangle: 0, heart: 1, diamond: 1, triangle: 3 }, under: { oval: 2, round: 3, square: 2, rectangle: 0, heart: 1, diamond: 1, triangle: 2 },
+  buzz: { oval: 1, round: 0, square: 3, rectangle: 1, heart: 0, diamond: 1, triangle: 0 }, quiff: { oval: 3, round: 3, square: 1, rectangle: 0, heart: 1, diamond: 1, triangle: 3 },
+  fcrop: { oval: 2, round: 1, square: 3, rectangle: 3, heart: 3, diamond: 3, triangle: 1 }, flow: { oval: 2, round: 1, square: 1, rectangle: 3, heart: 3, diamond: 3, triangle: 1 },
+  tfringe: { oval: 3, round: 2, square: 2, rectangle: 3, heart: 3, diamond: 3, triangle: 2 }, comma: { oval: 3, round: 1, square: 1, rectangle: 3, heart: 3, diamond: 3, triangle: 1 },
+  euro: { oval: 3, round: 1, square: 1, rectangle: 3, heart: 3, diamond: 2, triangle: 1 }, twob: { oval: 3, round: 2, square: 2, rectangle: 3, heart: 2, diamond: 2, triangle: 2 },
+  slick: { oval: 3, round: 2, square: 3, rectangle: 1, heart: 1, diamond: 1, triangle: 2 },
+};
+const TREND = { tfringe: 1.5, comma: 1.5, euro: 1.5, twob: 1.5, crop: 0.5, fcrop: 0.5 }, FRINGE = new Set(['tfringe', 'comma', 'euro', 'fcrop', 'twob']);
+// Uslublarni yuz shakli + peshona + yuz uzunligi + soch turi/zichligi/uzunligi bo'yicha ballaydi; 2 ta eng mos + trend uslublar, xilma-xillik bilan
+function rankStyles(shape, forehead, flen, ht, hl, hd, beard) {
+  const tall = new Set(['pomp', 'quiff', 'slick', 'under']), res = [];
+  for (const k of Object.keys(FIT)) {
+    let sc = FIT[k][shape] + (TREND[k] || 0);
+    if (forehead === 'high') sc += tall.has(k) ? -2.5 : (FRINGE.has(k) ? 1 : 0);
+    if (forehead === 'low' && FRINGE.has(k)) sc -= 0.5;
+    if (flen === 'long' && (k === 'pomp' || k === 'quiff')) sc -= 2;
+    if (hd === 'thin' && (k === 'pomp' || k === 'quiff')) sc -= 2;
+    if (ht === 'curly' && ['under', 'pomp', 'fcrop', 'comma', 'slick'].includes(k)) sc -= 2;
+    if (hl === 'short' && ['flow', 'euro', 'comma'].includes(k)) sc -= 1;
+    if (beard && k === 'buzz') sc -= 0.5;
+    res.push([k, sc]);
+  }
+  res.sort((a, b) => b[1] - a[1]);
+  const out = []; let fr = 0;
+  for (const [k] of res) { if (FRINGE.has(k) && fr >= 2) continue; out.push(k); if (FRINGE.has(k)) fr++; if (out.length === 4) break; }
+  return out;
+}
 const pickKey = (txt, obj, def) => { const t = String(txt || '').toLowerCase(); for (const k of Object.keys(obj)) if (t.includes(k)) return k; return def; };
 async function analyzeFaceCF(env, img, l) {
   const ru = l === 'ru', I = ru ? 1 : 0;
-  const sys = 'You classify a selfie. Answer with ONE line of JSON only, no explanation. Format example: {"face_visible":true,"gender":"male","face_shape":"oval","hair_type":"straight","hair_length":"short","hair_density":"medium","facial_hair":"none","hair_color":"dark brown"} . Allowed values: hair_color black|dark brown|brown|light brown|blond|red|gray; gender male|female; face_shape oval|round|square|rectangle|heart|diamond|triangle; hair_type straight|wavy|curly; hair_length short|medium|long; hair_density thin|medium|thick; facial_hair none|stubble|beard; face_visible true|false.';
+  const sys = 'You classify a selfie. Answer with ONE line of JSON only, no explanation. Format example: {"face_visible":true,"gender":"male","face_shape":"oval","hair_type":"straight","hair_length":"short","hair_density":"medium","facial_hair":"none","hair_color":"dark brown","forehead":"high","face_length":"average"} . forehead is high|average|low (high if the forehead is taller than about one third of the face); face_length is long|average|short (long if the face is much longer than it is wide). Allowed values: hair_color black|dark brown|brown|light brown|blond|red|gray; gender male|female; face_shape oval|round|square|rectangle|heart|diamond|triangle; hair_type straight|wavy|curly; hair_length short|medium|long; hair_density thin|medium|thick; facial_hair none|stubble|beard; face_visible true|false.';
   let raw = '';
   for (let a = 0; a < 2 && !raw; a++) { try { raw = await claude(env, { system: sys, max: 200, messages: [{ role: 'user', content: [imgBlock(img), { type: 'text', text: 'Classify this face. JSON only.' }] }] }); } catch (e) { if (a) throw e; } }
   let j = {}; try { j = JSON.parse((raw.match(/\{[\s\S]*?\}/) || ['{}'])[0]); } catch { /* matn bo'yicha qidiramiz */ }
   if (j.face_visible === false || /"face_visible"\s*:\s*false/.test(raw)) return { usable: false, reason: T(l, 'aiIncomplete') };
   const shape = pickKey(j.face_shape || raw, SHAPE_NAME, 'oval'), female = String(j.gender || '').toLowerCase().startsWith('f');
   const ht = pickKey(j.hair_type, HAIR_T, 'straight'), hl = pickKey(j.hair_length, HAIR_L, 'short'), hd = pickKey(j.hair_density, HAIR_D, 'medium');
-  const av = avoidFor(ht, hl, hd), keys = female ? ['bob', 'layers', 'pixie', 'lob'] : [...SHAPE_STY[shape].filter(k => !av.has(k)), ...SHAPE_STY[shape].filter(k => av.has(k))].slice(0, 4);
   const beard = ['stubble', 'beard'].includes(String(j.facial_hair).toLowerCase());
+  const fh = pickKey(j.forehead, { high: 1, average: 1, low: 1 }, 'average'), fl = pickKey(j.face_length, { long: 1, average: 1, short: 1 }, 'average'), keys = female ? ['bob', 'layers', 'pixie', 'lob'] : rankStyles(shape, fh, fl, ht, hl, hd, beard);
   const sn = SHAPE_NAME[shape][I];
   const HC = pickKey(String(j.hair_color || '').replace('dark brown', 'darkbrown').replace('light brown', 'lightbrown'), { black: 1, darkbrown: 1, lightbrown: 1, brown: 1, blond: 1, red: 1, gray: 1 }, 'darkbrown').replace('darkbrown', 'dark brown').replace('lightbrown', 'light brown');
   return {
@@ -1418,6 +1449,7 @@ async function roadsRoute(env, url, ctx, user) {
 }
 
 /* ---------- kirish nuqtasi ---------- */
+
 
 export default {
   async fetch(req, env, ctx) {
