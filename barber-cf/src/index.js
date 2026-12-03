@@ -436,7 +436,7 @@ async function runStyleJob(env, job) {
       } catch (e) { errs.push([i + 1, String(e.message).slice(0, 120)]); }
     }));
     if (okc) for (const [i, msg] of errs) await say(env, chat, T(l, 'styleFail', { i, msg }));
-    else if (errs.length) await say(env, chat, l === 'ru' ? 'Не удалось нарисовать варианты: модель генерации сейчас недоступна. Анализ и советы выше остаются в силе — покажите их барберу.' : "Rasmda chizish hozircha ishlamadi: rasm modeli mavjud emas. Yuqoridagi tahlil va tavsiyalar kuchda — barberga ko'rsating.");
+    else if (errs.length) { const why = esc(errs[0][1]); await say(env, chat, (l === 'ru' ? 'Не удалось нарисовать варианты. Причина: ' : "Rasmlar chizilmadi. Sabab: ") + `<code>${why}</code>` + (env.OPENAI_API_KEY ? '' : (l === 'ru' ? '\nАнализ и советы выше остаются в силе.' : "\nYuqoridagi tahlil va tavsiyalar kuchda."))); }
     await say(env, chat, T(l, okc ? 'jobDone' : 'jobNone'));
   } catch (e) { await say(env, chat, T(l, 'jobErr', { msg: String(e.message).slice(0, 150) })); }
 }
