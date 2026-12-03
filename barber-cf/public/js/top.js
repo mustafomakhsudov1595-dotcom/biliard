@@ -5,7 +5,7 @@
    ===================================================================== */
 Object.assign(RU,{
  'Eng yaxshi barberlar':'Лучшие барберы',"O'rtacha baho":'Средняя оценка','Reyting jadvali':'Таблица рейтинга','Tavsiya etilgan':'Рекомендуем',
- 'sharh':'отзывов','Barber tanlash':'Выбрать барбера',"Hali baholar yo'q":'Оценок пока нет',"Birinchi baho beruvchi bo'ling!":'Будьте первым, кто оценит!',
+ 'Barber tanlash':'Выбрать барбера',"Hali baholar yo'q":'Оценок пока нет',"Birinchi baho beruvchi bo'ling!":'Будьте первым, кто оценит!',
  'Reyting yuklanmadi':'Не удалось загрузить рейтинг','Boshqa barberlar baho kutmoqda':'Остальные барберы ждут оценок','Barberlar':'Барберы','Sharhlar':'Отзывы',
  "Reyting o'rtacha baho va sharhlar soniga qarab hisoblanadi — shuning uchun ko'p mijozdan yuqori baho olgan barber yuqorida turadi.":'Рейтинг считается по средней оценке и числу отзывов — поэтому барбер с высокими оценками от многих клиентов выше в списке.',
  'Reyting':'Рейтинг','Qayta urinish':'Повторить'
@@ -28,7 +28,7 @@ function tpEmpty(){
   return `<div class="tp-empty rise"><div class="tp-ill"><i class="tp-ill-g"></i><span class="tp-ill-c">${icon('trophy',44)}</span><span class="tp-ill-s a">${icon('sparkles',18)}</span><span class="tp-ill-s b">${icon('star-fill',13)}</span><span class="tp-ill-s c">${icon('star-fill',10)}</span></div>
   <h3>Hali baholar yo'q</h3><p>Birinchi baho beruvchi bo'ling!</p><button class="btn" onclick="go('home')">${icon('pole',18)}<span>Barber tanlash</span></button></div>`;
 }
-const tpError=m=>`<div class="tp-empty err rise"><div class="tp-ill"><i class="tp-ill-g"></i><span class="tp-ill-c">${icon(m==="Internet aloqasi yo'q"?'mb-wifi-off':'info',44)}</span></div><h3>Reyting yuklanmadi</h3><p>${esc(m||'Xatolik')}</p><button class="btn sec" onclick="Top()">${icon('refresh',18)}<span>Qayta urinish</span></button></div>`;
+const tpError=m=>`<div class="tp-empty err rise"><div class="tp-ill"><i class="tp-ill-g"></i><span class="tp-ill-c">${icon(mbOff(m)?'mb-wifi-off':'info',44)}</span></div><h3>Reyting yuklanmadi</h3><p>${esc(m||'Xatolik')}</p><button class="btn sec" onclick="Top()">${icon('refresh',18)}<span>Qayta urinish</span></button></div>`;
 const tpSh=(ic,title,right)=>`<div class="tp-sh rise"><span class="tp-sh-ic">${icon(ic,16)}</span><h2>${title}</h2>${right!=null?`<span class="tp-sh-n">${right}</span>`:''}</div>`;
 
 /* podium ustuni: rank 0|1|2 */
@@ -40,7 +40,7 @@ function tpPod(b){
       <div class="tp-pav"><i class="tp-ring"></i><div class="tp-ph" ${mbPh(b)}><span class="tp-ini">${tpI(b)}</span></div><i class="tp-bdg">${r+1}</i></div>
       <b class="tp-pn">${nm}</b>
       <span class="tp-ps">${icon('star-fill',14)}<em data-to="${+b.rating||0}">${tpScore(b.rating)}</em></span>
-      <small class="tp-pc"><span>${+b.reviews||0}</span> <span>sharh</span></small></div>
+      <small class="tp-pc"><span>${+b.reviews||0}</span> <span>${mbRu()?mbPl(+b.reviews||0,['отзыв','отзыва','отзывов']):'sharh'}</span></small></div>
     <div class="tp-ped"><i class="tp-ped-bg"></i><span class="tp-ped-n">${r+1}</span></div></div>`;
 }
 function tpRow(b,i){

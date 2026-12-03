@@ -200,8 +200,10 @@ function bbStats(anim){
   const td=bbToday(),rows=BB.rows,today=rows.filter(k=>k.date===td&&['pending','confirmed','done'].includes(k.status)).length,pend=rows.filter(k=>k.status==='pending').length,m=bbShort(BB.month.sum);
   const set=(sel,to,fmt,unit,sub)=>{const t=el.querySelector(sel);if(!t)return;const v=t.querySelector('[data-v]'),u=t.querySelector('[data-u]'),s=t.querySelector('[data-s]');
     if(u)u.textContent=unit||'';if(s&&sub!=null)s.innerHTML=sub;if(anim)countUp(v,to,1000,fmt);else v.textContent=fmt(to)};
-  set('.t1',today,bbFmt(0),'',today?'<span>bron</span>':'&nbsp;');set('.t2',pend,bbFmt(0),'',pend?'<span>javob kutmoqda</span>':'&nbsp;');
-  set('.t3',m.v,bbFmt(m.d),m.u,`<span>30 kun</span> · ${BB.month.done} <span>mijoz</span>`);
+  const ru=bbRu(),pl=(n,f)=>ru?ruPl(n,f):null;
+  set('.t1',today,bbFmt(0),'',today?(ru?`<span>${pl(today,['запись','записи','записей'])}</span>`:'<span>bron</span>'):'&nbsp;');
+  set('.t2',pend,bbFmt(0),'',pend?(ru?`<span>${pl(pend,['ждёт ответа','ждут ответа','ждут ответа'])}</span>`:'<span>javob kutmoqda</span>'):'&nbsp;');
+  set('.t3',m.v,bbFmt(m.d),m.u,ru?`<span>30 дней</span> · ${BB.month.done} <span>${pl(BB.month.done,['клиент','клиента','клиентов'])}</span>`:`<span>30 kun</span> · ${BB.month.done} <span>mijoz</span>`);
   el.querySelector('.t2').classList.toggle('hot',pend>0);
   const c=(k,n)=>{const e=$('#c-'+k);if(e){e.textContent=n||'';e.classList.toggle('show',!!n)}};
   c('new',pend);c('today',rows.filter(k=>k.date===td&&['pending','confirmed'].includes(k.status)).length);
@@ -315,7 +317,7 @@ function ShareP(){
     const bt=$('#cp');const ok=await bbCopy(link);haptic();toast(ok?'Nusxa olindi':link,ok?undefined:'err');
     if(ok){bt.classList.add('done');bt.innerHTML=`${icon('check',19)}<span>Nusxa olindi</span>`;setTimeout(()=>{bt.classList.remove('done');bt.innerHTML=`${icon('bb-copy',19)}<span>Nusxa olish</span>`},1900)}
   };
-  $('#sd').onclick=()=>{const u='https://t.me/share/url?url='+encodeURIComponent(link)+'&text='+encodeURIComponent(b.name+' — onlayn bron');tg?tg.openTelegramLink(u):window.open(u)};
+  $('#sd').onclick=()=>{const u='https://t.me/share/url?url='+encodeURIComponent(link)+'&text='+encodeURIComponent(b.name+(bbRu()?' — онлайн-запись':' — onlayn bron'));tg?tg.openTelegramLink(u):window.open(u)};
 }
 
 /* =====================================================================
@@ -493,7 +495,8 @@ async function ReviewsP(){
    ===================================================================== */
 function AnnounceP(){
   const b=S.me.barber,MAX=200,C=2*Math.PI*14;
-  const tpl=[['clock',"Bo'sh soat","Bugun bo'sh soatlar bor — hoziroq bron qiling!"],['percent','Aksiya',"Yangi aksiya: soch + soqol −15%!"],['sparkles','Yangilik',"Salonimizda yangi xizmat paydo bo'ldi — sinab ko'ring!"]];
+  const tpl=bbRu()?[['clock','Свободный час','Сегодня есть свободные часы — записывайтесь прямо сейчас!'],['percent','Акция','Новая акция: стрижка + борода −15%!'],['sparkles','Новость','В нашем салоне появилась новая услуга — попробуйте!']]
+   :[['clock',"Bo'sh soat","Bugun bo'sh soatlar bor — hoziroq bron qiling!"],['percent','Aksiya',"Yangi aksiya: soch + soqol −15%!"],['sparkles','Yangilik',"Salonimizda yangi xizmat paydo bo'ldi — sinab ko'ring!"]];
   setPage(`<div class="bb">${bbHd('megaphone',"E'lon yuborish","Sevimlilariga qo'shgan mijozlaringizga qisqa xabar: bo'sh soat, aksiya yoki yangilik. Kuniga 1 marta.")}
   <section class="bb-sec rise" style="--i:1"><div class="bb-f"><span class="bb-fl">Xabar matni</span><div class="bb-ta"><textarea id="an" rows="4" maxlength="${MAX}" placeholder="Masalan: Bugun 16:00 va 17:30 bo'sh, soch + soqol −15%!"></textarea>
     <div class="bb-ring2"><svg viewBox="0 0 34 34" width="34" height="34"><circle cx="17" cy="17" r="14"/><circle class="v" id="rg" cx="17" cy="17" r="14" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${C.toFixed(2)}"/></svg><b id="cn">0</b></div></div></div>
@@ -507,7 +510,7 @@ function AnnounceP(){
   document.querySelectorAll('.bb-tpl button').forEach(x=>x.onclick=()=>{an.value=x.dataset.t;haptic();upd();an.focus()});
   $('#as').onclick=async()=>{
     const bt=$('#as');bt.disabled=true;
-    try{const r=await api('/barber/announce',{text:an.value});toast(`Yuborildi: ${r.sent} kishiga`);confetti();back()}
+    try{const r=await api('/barber/announce',{text:an.value});toast(bbRu()?`Отправлено: ${r.sent} ${ruPl(r.sent,['клиенту','клиентам','клиентам'])}`:`Yuborildi: ${r.sent} kishiga`);confetti();back()}
     catch(e){bt.disabled=false;toast(e.message,'err')}
   };
 }
@@ -570,7 +573,7 @@ function bbPickMap(el,f,onset){
 }
 function BarberForm(edit){
   bbKillMap();
-  const b=edit?S.me.barber:{name:'',shop:'',phone:'',bio:'',address:'',lat:null,lng:null,work_start:'09:00',work_end:'20:00',days:'1111110',active:1,discount:0,services:[{name:'Soch olish',price:70000,minutes:30}]};
+  const b=edit?S.me.barber:{name:'',shop:'',phone:'',bio:'',address:'',lat:null,lng:null,work_start:'09:00',work_end:'20:00',days:'1111110',active:1,discount:0,services:[{name:bbRu()?'Стрижка':'Soch olish',price:70000,minutes:30}]};
   const f={...b,services:b.services.map(s=>({...s})),discount:b.discount||0};
   const hasMap=typeof L!=='undefined'&&typeof L.map==='function';
   const sec=(key,ic,title,hint,body,i)=>`<section class="bb-sec rise" style="--i:${i}" data-sec="${key}"><div class="bb-sec-h"><span class="bb-sec-ic">${icon(ic,19)}</span><div class="grow"><h3>${title}</h3>${hint?`<p>${hint}</p>`:''}</div></div>${body}</section>`;

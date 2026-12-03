@@ -1,40 +1,12 @@
 /* =====================================================================
    BOOKING — bosqichli bron oqimi (xizmat → sana → vaqt → ma'lumot → tasdiq) va ReschedP. Prefiks: `bk`
    ===================================================================== */
-Object.assign(RU,{
-  'Bron qilish':'Записаться','Vaqtni tanlang':'Выберите время','Xizmat':'Услуга','Tasdiq':'Итог',"Ma'lumot":'Данные',
-  'Xizmatlar':'Услуги','Jami':'Итого','Davomiyligi':'Длительность','Ertaga':'Завтра','Bugun':'Сегодня',
-  'Ertalab':'Утро','Kunduzi':'День','Kechqurun':'Вечер',
-  "Bu kunga bo'sh vaqt yo'q":'На этот день нет свободного времени',
-  "Vaqt bo'shasa, Telegram orqali xabar beramiz":'Если время освободится, мы сообщим в Telegram',
-  "Bo'shaganda xabar bering":'Сообщить, когда освободится',"Kutish ro'yxatidasiz":'Вы в списке ожидания',
-  "Kutish ro'yxatiga qo'shildik. Vaqt bo'shasa xabar beramiz":'Вы в списке ожидания. Сообщим, если время освободится',
-  'Yuklanmoqda…':'Загрузка…','Yuborilmoqda…':'Отправка…','Tanlangan vaqt':'Выбранное время','Vaqtni tanlang ':'Выберите время',
-  "Telefon raqamini kiriting":'Введите номер телефона',"Telefon raqamini to'g'ri kiriting":'Введите корректный номер телефона',
-  "Birinchi tashrifga":'За первый визит','Yakuniy tasdiq':'Подтверждение','Sana va vaqt':'Дата и время',
-  'Bron yuborildi!':'Запись отправлена!','Bosh sahifa':'Главная',"Bronlarimga o'tish":'К моим записям',
-  'tasdiqlashi bilan Telegram orqali xabar beramiz.':'подтвердит запись — сообщим в Telegram.',
-  "Bronni ko'chirish":'Перенос записи','Hozirgi vaqt':'Текущее время',"Yangi vaqtni barber qayta tasdiqlaydi":'Новое время барбер подтвердит заново',
-  "Ko'chirish":'Перенести',"Ko'chirildi":'Перенесено','Bron №':'Запись №','Masalan: sochni qisqa qilib':'Например: покороче','Qayta urinish':'Повторить',
-  "Eng yaqin bo'sh kun qidirilmoqda…":'Ищем ближайший свободный день…',
-  "Bu vaqt hozirgina band bo'ldi. Boshqa vaqtni tanlang":'Это время только что заняли. Выберите другое',
-  "Bu vaqt band bo'lib qoldi, boshqasini tanlang":'Это время уже занято, выберите другое',
-  "Bu vaqt band, boshqasini tanlang":'Это время занято, выберите другое',
-  "Bu vaqt band bo'lib qoldi":'Это время уже занято',
-  "Faol bronlar soni 5 tadan oshmasin":'Активных записей не может быть больше 5',
-  "O'zingizga bron qila olmaysiz":'Нельзя записаться к самому себе',
-  "Sana yoki vaqt noto'g'ri":'Неверная дата или время','Bron topilmadi':'Запись не найдена','Yangi vaqt':'Новое время',
-  'Yakshanba':'Воскресенье','Dushanba':'Понедельник','Seshanba':'Вторник','Chorshanba':'Среда','Payshanba':'Четверг','Juma':'Пятница','Shanba':'Суббота',
-  'Yak':'Вс','Dush':'Пн','Sesh':'Вт','Chor':'Ср','Pay':'Чт','Jum':'Пт','Shan':'Сб',
-  'Yan':'янв','Fev':'фев','Mar':'мар','Apr':'апр','May':'май','Iyn':'июн','Iyl':'июл','Avg':'авг','Sen':'сен','Okt':'окт','Noy':'ноя','Dek':'дек',
-  'yanvar':'января','fevral':'февраля','mart':'марта','aprel':'апреля','may':'мая','iyun':'июня','iyul':'июля','avgust':'августа','sentabr':'сентября','oktabr':'октября','noyabr':'ноября','dekabr':'декабря'
-});
-
 const BK_WD=['Yakshanba','Dushanba','Seshanba','Chorshanba','Payshanba','Juma','Shanba'];
 const BK_M=['Yan','Fev','Mar','Apr','May','Iyn','Iyl','Avg','Sen','Okt','Noy','Dek'];
 const BK_STEPS=['Xizmat','Sana','Vaqt',"Ma'lumot",'Tasdiq'];
 const bkIso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const bkParse=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const bkMon=i=>LANG==='ru'?RU[MON[i]]:MON[i];
 const bkPhoneOk=v=>/^\+?\d[\d\s\-()]{7,16}$/.test(String(v||'').trim()); // serverdagi PHONE bilan bir xil
 const bkNum=n=>Number(n).toLocaleString('ru-RU').replace(/\s/g,' ');
 /* "Bugun" — server (Asia/Tashkent) bilan bir xil sana: qurilma vaqt mintaqasi boshqa bo'lsa ham slotlar to'g'ri keladi */
@@ -65,7 +37,7 @@ function bkDates(b){
 /* Sana tasmasi. `.date` klassi saqlangan (eski tekshiruvlar uchun), ko'rinish `.bk-date` bilan */
 function bkStrip(D,cur){
   return `<div class="dates bk-dates">${D.dates.map((d,i)=>{const w=D.work(d),iso=bkIso(d);
-    return `<button class="date bk-date ${iso===cur?'on':''} ${w?'':'off'}" data-d="${iso}" ${w?'':'disabled'} aria-label="${d.getDate()} ${MON[d.getMonth()]}"><small>${DAYL[d.getDay()]}</small><b>${d.getDate()}</b><small>${BK_M[d.getMonth()]}</small>${i===0?'<i class="bk-today"></i>':''}</button>`}).join('')}</div>`;
+    return `<button class="date bk-date ${iso===cur?'on':''} ${w?'':'off'}" data-d="${iso}" ${w?'':'disabled'} aria-label="${d.getDate()} ${bkMon(d.getMonth())}"><small>${DAYL[d.getDay()]}</small><b>${d.getDate()}</b><small>${BK_M[d.getMonth()]}</small>${i===0?'<i class="bk-today"></i>':''}</button>`}).join('')}</div>`;
 }
 function bkCenter(){
   const s=document.querySelector('.bk-dates'),e=s&&s.querySelector('.date.on');if(!s||!e)return;
@@ -109,7 +81,7 @@ function bkSummary(b,svcs,sum,fin,disc,mins){
   return `<div class="bk-sum" id="bksum">
     <div class="bk-sum-h">${bkAv(b)}<div class="grow"><div class="bk-bn"><b>${esc(b.name)}</b>${b.verified?hmVer(17):''}</div>${b.shop?`<small>${esc(b.shop)}</small>`:''}</div></div>
     <button class="bk-sum-t" type="button" id="bksumt" aria-expanded="false" aria-controls="bksumm">
-      <span class="bk-sum-l"><b><span>${svcs.length}</span> <span>ta xizmat</span></b><small><span>${mins}</span> <span>daq</span></small></span>
+      <span class="bk-sum-l"><b><span>${svcs.length}</span> <span>${ruU(svcs.length,'ta xizmat',['услуга','услуги','услуг'])}</span></b><small><span>${mins}</span> <span>daq</span></small></span>
       <span class="bk-sum-p">${disc?`<span class="bk-sum-off"><s>${bkNum(sum)}</s><em>−${disc}%</em></span>`:''}<span class="bk-sum-pp">${hmMoney(fin)}</span></span>
       <span class="bk-chev">${icon('chevron-down',18)}</span>
     </button>
@@ -127,7 +99,7 @@ function Booking(b,ids){
   let first=true,date=D.first,time=null,phone=(S.prof&&S.prof.phone)||'',seq=0;
   if(!phone){try{phone=localStorage.getItem('phone')||''}catch(e){}}
   phone=bkFmt(phone);
-  const note0=S.pickStyle?'AI tanlagan uslub: '+S.pickStyle:'';
+  const note0=S.pickStyle?lg('AI tanlagan uslub: ','Стиль, выбранный AI: ')+S.pickStyle:'';
 
   setPage(`<div class="bk">
     <div class="bk-head rise" style="--i:0"><div class="eyebrow">Bron qilish</div><h1>Vaqtni tanlang</h1></div>

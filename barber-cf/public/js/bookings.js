@@ -19,7 +19,7 @@ Object.assign(ICONS,{
  'mb-f5':'<circle cx="12" cy="12" r="10"/><path d="M7.9 10.4c.4-1.1 1.6-1.1 2 0M14.1 10.4c.4-1.1 1.6-1.1 2 0M7.8 13.4h8.4a4.2 4.2 0 0 1-8.4 0z"/>'
 });
 Object.assign(RU,{
- 'Mening jadvalim':'Моё расписание','Yangi bron':'Новая запись','Keyingi':'Следующая','kun qoldi':'дн. осталось','daq':'мин','soat':'ч','qoldi':'осталось',
+ 'Mening jadvalim':'Моё расписание','Yangi bron':'Новая запись','Keyingi':'Следующая','daq':'мин','soat':'ч',
  "Yo'l":'Маршрут',"Bekor qilish":'Отменить',"Baho berish":'Оценить',"Qayta yozilish":'Записаться снова',"Ko'chirish":'Перенести',
  "so'm":'сум','Jami':'Итого','Yaqin atrofdagi barberni toping va qulay vaqtga yoziling':'Найдите барбера рядом и запишитесь на удобное время',
  'Barber topish':'Найти барбера','Xaritadan qidirish':'Искать на карте',"Bajarilgan va bekor qilingan bronlaringiz shu yerda saqlanadi":'Выполненные и отменённые записи хранятся здесь',
@@ -43,7 +43,11 @@ const mbNum=n=>Number(n).toLocaleString('ru-RU').replace(/\s/g,' ');
 /* til: atribut matnlari (aria-label) MutationObserver orqali tarjima qilinmaydi — qo'lda */
 const mbT=s=>(typeof LANG!=='undefined'&&LANG==='ru'&&RU[s])||s;
 /* xato matni: tarmoq xatolari tushunarli bo'lsin */
-const mbMsg=e=>{const m=String((e&&e.message)||'').trim();return /failed to fetch|networkerror|load failed|network request|aborted/i.test(m)?"Internet aloqasi yo'q":(m||'Xatolik')};
+const mbMsg=e=>{const m=String((e&&e.message)||'').trim(),r=/failed to fetch|networkerror|load failed|network request|aborted/i.test(m)?"Internet aloqasi yo'q":(m||'Xatolik');return typeof trErr==='function'?trErr(r):r};
+const mbOff=m=>m==="Internet aloqasi yo'q"||m===mbT("Internet aloqasi yo'q");
+const mbRu=()=>typeof LANG!=='undefined'&&LANG==='ru';
+/* rus tilida ko'plik: [1, 2-4, 5+] */
+const mbPl=(n,a)=>{n=Math.abs(n)%100;const m=n%10;return n>10&&n<20?a[2]:m>1&&m<5?a[1]:m===1?a[0]:a[2]};
 /* surrogat juftlarni (emoji) buzmay birinchi harf */
 const mbIni=b=>{const s=String((b&&(b.barber_name||b.name))||'?').trim(),c=Array.from(s)[0]||'?';return esc(c.toUpperCase())};
 /* foto: faqat CSS o'zgaruvchi (pseudo-element ustida) — rasm yuklanmasa bosh harf ko'rinib turadi */
@@ -70,9 +74,9 @@ function mbPhase(k){
 const mbUp=k=>mbAct(k)&&mbPhase(k).t!=='past';
 function mbRel(k){
   const p=mbPhase(k);
-  if(p.t==='days')return[`d${p.n}`,`<span class="mb-rel"><b>${p.n}</b> <span>kun qoldi</span></span>`];
+  if(p.t==='days')return[`d${p.n}`,mbRu()?`<span class="mb-rel"><span>через</span> <b>${p.n}</b> <span>${mbPl(p.n,['день','дня','дней'])}</span></span>`:`<span class="mb-rel"><b>${p.n}</b> <span>kun qoldi</span></span>`];
   if(p.t==='tom')return['tom',`<span class="mb-rel soon"><span>Ertaga</span></span>`];
-  if(p.t==='today'){const h=Math.floor(p.m/60),m=p.m%60,cd=(h?`<b>${h}</b> <span>soat</span> `:'')+((m||!h)?`<b>${m||1}</b> <span>daq</span>`:'');
+  if(p.t==='today'){const h=Math.floor(p.m/60),m=p.m%60,ru=mbRu(),cd=(ru?'<span>через</span> ':'')+(h?`<b>${h}</b> <span>${ru?'ч':'soat'}</span> `:'')+((m||!h)?`<b>${m||1}</b> <span>${ru?'мин':'daq'}</span>`:'');
     return[`t${p.m}`,`<span class="mb-rel today"><i></i>${cd}</span>`]}
   if(p.t==='now')return['now',`<span class="mb-rel live"><i></i><span>Hozir</span></span>`];
   return['late',`<span class="mb-rel late"><span>Vaqti o'tdi</span></span>`];
@@ -87,7 +91,7 @@ function mbEmpty(seg){
   <p>${up?'Yaqin atrofdagi barberni toping va qulay vaqtga yoziling':"Bajarilgan va bekor qilingan bronlaringiz shu yerda saqlanadi"}</p>
   <div class="mb-ecta"><button class="btn" onclick="go('home')">${icon('search',18)}<span>Barber topish</span></button>${up?`<button class="btn sec" onclick="go('map')">${icon('map',18)}<span>Xaritadan qidirish</span></button>`:''}</div></div>`;
 }
-const mbError=m=>{const off=m==="Internet aloqasi yo'q";return `<div class="mb-empty err rise"><div class="mb-ill"><i class="mb-ill-g"></i><div class="mb-ill-t"><span class="mb-ill-ic">${icon(off?'mb-wifi-off':'info',34)}</span><i class="mb-ill-l"></i><i class="mb-ill-l s"></i></div></div><h3>Bronlar yuklanmadi</h3><p>${esc(m||'Xatolik')}</p><div class="mb-ecta"><button class="btn sec" onclick="Bookings(S.seg,true)">${icon('refresh',18)}<span>Qayta urinish</span></button></div></div>`};
+const mbError=m=>{const off=mbOff(m);return `<div class="mb-empty err rise"><div class="mb-ill"><i class="mb-ill-g"></i><div class="mb-ill-t"><span class="mb-ill-ic">${icon(off?'mb-wifi-off':'info',34)}</span><i class="mb-ill-l"></i><i class="mb-ill-l s"></i></div></div><h3>Bronlar yuklanmadi</h3><p>${esc(m||'Xatolik')}</p><div class="mb-ecta"><button class="btn sec" onclick="Bookings(S.seg,true)">${icon('refresh',18)}<span>Qayta urinish</span></button></div></div>`};
 
 /* ---------- Chipta (ticket) kartasi ---------- */
 function mbCard(k,i,next){

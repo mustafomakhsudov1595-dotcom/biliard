@@ -6,24 +6,6 @@ Object.assign(ICONS,{
   'hm-alert':'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',
   'hm-wifi':'<path d="M12 20h.01"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/><path d="M5 12.86a10 10 0 0 1 5.17-2.7"/><path d="M19 12.86a10 10 0 0 0-2.01-1.52"/><path d="M2 8.82a15 15 0 0 1 4.18-2.64"/><path d="M22 8.82a15 15 0 0 0-11.29-3.76"/><path d="m2 2 20 20"/>',
 });
-Object.assign(RU,{
-  'Xayrli tun':'Доброй ночи','Xayrli tong':'Доброе утро','Xayrli kun':'Добрый день','Xayrli kech':'Добрый вечер',
-  'Salom,':'Привет,','Salom!':'Привет!','Sizga yaqin eng yaxshi barberlar':'Лучшие барберы рядом с вами',
-  'Yaqin':'Рядом','Sevimli':'Избранное','Arzon':'Дёшево','Tavsiya etilgan':'Рекомендуем','Yangi':'Новый',
-  'Yaqin atrofda':'Рядом со мной',"Joylashuv o'chiq":'Геолокация выкл.','Joylashuv yoqilmagan':'Геолокация выключена',
-  "Masofani ko'rish va eng yaqin barberlarni topish uchun ruxsat bering":'Разрешите доступ, чтобы видеть расстояние и ближайших барберов',
-  'Yoqish':'Включить',"Boshlang'ich narx":'Цена от','AI uslubi':'AI-стиль','Tozalash':'Очистить',
-  "Sevimlilar bo'sh":'В избранном пусто',"Yurakcha tugmasini bosib barberni saqlang":'Нажмите на сердечко, чтобы сохранить барбера',
-  "Barchasini ko'rsatish":'Показать всех','Barcha barberlar orasida':'Среди всех барберов',"Hozir ochiq barber yo'q":'Сейчас нет открытых барберов',
-  "Barcha barberlar hozir yopiq. Boshqa kunga bron qilishingiz mumkin":'Все барберы сейчас закрыты. Можно записаться на другой день',
-  "Qidiruvni tozalash":'Сбросить поиск',"Natija topilmadi":'Ничего не найдено',"Birozdan so'ng qayta urinib ko'ring":'Попробуйте ещё раз чуть позже',
-  'Yangilash':'Обновить','Ulanishda xatolik':'Ошибка соединения','Qayta urinish':'Повторить','Sevimlilarga qo\'shish':'В избранное',
-  'Server xatosi':'Ошибка сервера','Xatolik':'Ошибка',"so'm":'сум','daq':'мин','m':'м','km':'км','Yonida':'Рядом',
-  "Internet aloqasi yo'q":'Нет подключения к интернету',"Aloqani tekshirib, qayta urinib ko'ring":'Проверьте соединение и повторите попытку',
-  "Sevimlilar orasida topilmadi":'В избранном ничего не найдено',"Ochiq barber topilmadi":'Открытых барберов не найдено',
-  "Telegram sozlamalarida joylashuvga ruxsat bering":'Разрешите доступ к геолокации в настройках Telegram'
-});
-
 const hmSt={rows:null,seq:0,ret:null,restore:null,tabs:false};
 const hmNum=n=>Number(n).toLocaleString('ru-RU').replace(/\s/g,' ');
 const hmMoney=n=>`<b class="hm-num">${hmNum(n)}</b> <small>so'm</small>`;
@@ -31,7 +13,7 @@ const hmReduce=()=>{try{return matchMedia('(prefers-reduced-motion: reduce)').ma
 function hmHue(s){let h=0;for(const c of String(s==null?'':s))h=(h*31+c.charCodeAt(0))>>>0;return h%360}
 /* Xato matni: tarmoq uzilishi (fetch TypeError) o'zbekcha va tushunarli ko'rinishda */
 function hmOffline(e){const m=String(e&&e.message||'');return (e&&e.name==='TypeError')||/failed to fetch|networkerror|load failed|network request failed|fetch/i.test(m)}
-function hmErr(e){return hmOffline(e)?"Internet aloqasi yo'q":String(e&&e.message||'Xatolik')}
+function hmErr(e){return hmOffline(e)?trErr("Internet aloqasi yo'q"):trErr(String(e&&e.message||'Xatolik'))}
 /* Foto yoki gradient (foto bo'lmasa ham chiroyli) */
 function hmBg(b){
   const h=hmHue(b.name||b.id),g=`linear-gradient(135deg,hsl(${h} 34% 27%),hsl(${(h+46)%360} 38% 10%))`;
@@ -39,7 +21,7 @@ function hmBg(b){
 }
 const hmIni=b=>b.photo?'':`<span class="hm-ini">${esc((b.name||'?').trim()[0]||'?')}</span>`;
 /* Tasdiqlangan barber belgisi (ikonka) */
-const hmVer=(s=18)=>`<svg class="ic hm-ver" width="${s}" height="${s}" viewBox="0 0 24 24" role="img" aria-label="Tasdiqlangan"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" fill="currentColor"/><path d="m9 12 2 2 4-4" fill="none" stroke="#1a1204" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const hmVer=(s=18)=>`<svg class="ic hm-ver" width="${s}" height="${s}" viewBox="0 0 24 24" role="img" aria-label="${lg('Tasdiqlangan','Проверенный барбер')}"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" fill="currentColor"/><path d="m9 12 2 2 4-4" fill="none" stroke="#1a1204" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const hmRate=(r,n)=>n?`<span class="hm-rate">${stars(r)}<b>${Number(r).toFixed(1)}</b><span class="hm-rc">(${n})</span></span>`:`<span class="hm-new">${icon('sparkles',13)}<span>Yangi</span></span>`;
 /* masofa: <50 m — "Yonida" (0 m ko'rsatilmaydi), 10 m aniqlik, 10 km+ butun son. Son va birlik alohida matn tugunlari (RU tarjimasi uchun) */
 function hmDistP(d){
@@ -120,7 +102,7 @@ async function loadList(){
 }
 async function askLoc(){
   const l=await getLoc();S.loc=l;hmPill();
-  if(!l)toast("Telegram sozlamalarida joylashuvga ruxsat bering",'err');
+  if(!l)toast(trErr("Telegram sozlamalarida joylashuvga ruxsat bering"),'err');
   loadList();
 }
 

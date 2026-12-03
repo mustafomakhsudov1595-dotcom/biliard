@@ -13,7 +13,7 @@ Object.assign(RU,{
  'Mening profilim':'Мой профиль',"Ro'yxatdan o'tgan":'Зарегистрирован','Ism':'Имя','Telegram profilingizdan':'Из вашего профиля Telegram',
  'Bronlarda avtomatik to\'ldiriladi':'Подставляется при записи','Saqlandi':'Сохранено','Sozlamalar':'Настройки',
  "Bron oldidan va qayta yozilish eslatmalari":'Напоминания перед записью и о повторной записи',
- 'Sizda':'У вас','ta kelgusi bron':'предстоящих записей',"Ko'rish":'Смотреть','Panel':'Панель','Profil yuklanmadi':'Не удалось загрузить профиль',
+ "Ko'rish":'Смотреть','Panel':'Панель','Profil yuklanmadi':'Не удалось загрузить профиль',
  'AI stilist':'AI-стилист','Telegram bot':'Telegram-бот','Botda: selfi yuboring yoki savol bering':'В боте: отправьте селфи или задайте вопрос','Botni ochish':'Открыть бота',
  "Ro'yxatdan o'ting, joylashuvingizni belgilang — yaqin atrofdagi mijozlar sizni topib, onlayn bron qilishadi.":'Зарегистрируйтесь и отметьте местоположение — клиенты рядом найдут вас и запишутся онлайн.',
  'Onlayn bronlar':'Онлайн-записи',"Xaritada ko'rinish":'Видимость на карте','Mijozlarga eslatma':'Напоминания клиентам',
@@ -77,7 +77,7 @@ function pfPhoneOk(v){
 
 /* ---------- skeleton / xato ---------- */
 const pfSkel=()=>`<div class="pf-sk"><div class="pf-sk-top"></div><div class="pf-sk-hero"><i class="a"></i><i class="b"></i><i class="c"></i></div><div class="pf-sk-st"><i></i><i></i><i></i></div><div class="pf-sk-bl"></div><div class="pf-sk-bl s"></div></div>`;
-const pfErr=(m,fn)=>`<div class="pf pf-pad"><div class="pf-empty err"><div class="pf-eic">${icon(m==="Internet aloqasi yo'q"?'mb-wifi-off':'info',34)}</div><h3>Profil yuklanmadi</h3><p>${esc(m||'Xatolik')}</p><button class="btn sec" onclick="${fn||'Profile()'}">${icon('refresh',18)}<span>Qayta urinish</span></button></div></div>`;
+const pfErr=(m,fn)=>`<div class="pf pf-pad"><div class="pf-empty err"><div class="pf-eic">${icon(mbOff(m)?'mb-wifi-off':'info',34)}</div><h3>Profil yuklanmadi</h3><p>${esc(m||'Xatolik')}</p><button class="btn sec" onclick="${fn||'Profile()'}">${icon('refresh',18)}<span>Qayta urinish</span></button></div></div>`;
 
 /* ---------- til: qayta yuklamasdan, joyida almashtirish (sahifa/tab saqlanadi) ---------- */
 function pfLang(l){
@@ -123,7 +123,7 @@ function pfDraw(p,still){
     <button class="pf-st" onclick="${bk('past')}"><span class="pf-st-ic g">${icon('check',18)}</span><b data-to="${+p.done||0}">${+p.done||0}</b><small>bajarilgan</small></button>
     <button class="pf-st" onclick="push(()=>FavP())"><span class="pf-st-ic r">${icon('heart',18)}</span><b data-to="${+p.favs||0}">${+p.favs||0}</b><small>sevimli</small></button></div>
 
-  ${p.upcoming?`<button class="pf-up rise" style="--i:2" onclick="${bk('up')}"><span class="pf-up-ic">${icon('bell',20)}</span><span class="pf-up-t"><span>Sizda</span> <b>${+p.upcoming}</b> <span>ta kelgusi bron</span><small>Ko'rish</small></span><span class="pf-go">${icon('chevron-right',20)}</span></button>`:''}
+  ${p.upcoming?`<button class="pf-up rise" style="--i:2" onclick="${bk('up')}"><span class="pf-up-ic">${icon('bell',20)}</span><span class="pf-up-t"><span>${mbRu()?'У вас':'Sizda'}</span> <b>${+p.upcoming}</b> <span>${mbRu()?mbPl(+p.upcoming,['предстоящая запись','предстоящие записи','предстоящих записей']):'ta kelgusi bron'}</span><small>Ko'rish</small></span><span class="pf-go">${icon('chevron-right',20)}</span></button>`:''}
 
   <div class="pf-gh rise" style="--i:2"><span>Tezkor</span></div>
   <div class="pf-tiles rise" style="--i:3">
@@ -228,3 +228,4 @@ async function FavP(){
         <button class="pf-fx" aria-label="${esc(mbT('Sevimlilardan olib tashlash'))}" onclick="event.stopPropagation();pfUnfav(${b.id},this)">${icon('heart-fill',21)}</button></div>`).join(''):pfFavEmpty()}</div></div>`);
   }catch(e){put(pfErr(mbMsg(e),'FavP()'))}
 }
+trSelf();   /* ru-c/ru-d dan keyin ham: o'z-o'ziga tarjima yozuvlarini olib tashlash */

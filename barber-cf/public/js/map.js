@@ -393,7 +393,7 @@ async function MapView(){
         </div>
         <div class="mp-sugg" id="msg" hidden></div>
       </div>
-      <div class="mp-chips" id="mchips">${FIL.map(([k,l,ic])=>`<button type="button" class="chip${k==='all'?' on':''}" data-f="${k}">${icon(ic,k==='open'?15:16)}<span>${l}</span></button>`).join('')}<span class="mp-count" id="mcnt" hidden><b id="mcn">0</b> <span>ta barber</span></span></div>
+      <div class="mp-chips" id="mchips">${FIL.map(([k,l,ic])=>`<button type="button" class="chip${k==='all'?' on':''}" data-f="${k}">${icon(ic,k==='open'?15:16)}<span>${l}</span></button>`).join('')}<span class="mp-count" id="mcnt" hidden><b id="mcn">0</b> <span id="mcl">ta barber</span></span></div>
       <div class="mp-note" id="mnote" hidden></div>
     </div>
     <div class="mp-fabs">
@@ -524,7 +524,7 @@ async function MapView(){
     const q=MP.norm(qv.trim());
     return rows.filter(b=>b.lat!=null&&b.lng!=null&&(filt==='all'||(filt==='open'&&b.open_now)||(filt==='top'&&b.promoted))&&(!q||MP.norm([b.name,b.shop,b.address].join(' ')).includes(q)));
   };
-  const paintCount=n=>{const e=$('#mcn');if(e)e.textContent=n};
+  const paintCount=n=>{const e=$('#mcn');if(e)e.textContent=n;const l=$('#mcl');if(l)l.textContent=ruU(n,'ta barber',['барбер','барбера','барберов'])};
   function sync(){
     const list=vis();paintCount(list.length);
     const items=MP.cluster(list,m,selId),keep=new Set();let idx=0;
@@ -585,7 +585,7 @@ async function MapView(){
       <div class="mp-meta-row">
         ${b.distance!=null?`<span class="mp-meta">${icon('pin',14)}<span>${dist(b.distance)}</span></span>`:''}
         <span class="mp-meta ${b.open_now?'open':'closed'}"><i class="dot"></i><span>${b.open_now?'Ochiq':'Yopiq'}</span></span>
-        ${b.price_from?`<span class="mp-meta">${icon('wallet',14)}<span>${money(b.price_from)}</span><span class="mp-dan">dan</span></span>`:''}
+        ${b.price_from?`<span class="mp-meta">${icon('wallet',14)}${LANG==='ru'?`<span class="mp-dan">от</span><span>${money(b.price_from)}</span>`:`<span>${money(b.price_from)}</span><span class="mp-dan">dan</span>`}</span>`:''}
         ${b.discount?`<span class="mp-meta disc">${icon('percent',13)}<span>\u2212${b.discount}%</span></span>`:''}
       </div>
       <div class="mp-acts">

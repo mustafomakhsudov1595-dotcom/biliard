@@ -1,26 +1,6 @@
 /* =====================================================================
    DETAIL — barber sahifasi (A soha). Yordamchilar `dt` prefiksi bilan.
    ===================================================================== */
-Object.assign(RU,{
-  'Orqaga':'Назад','Davom etish':'Продолжить','Jami':'Итого','Xizmat tanlanmagan':'Услуга не выбрана',
-  'ta xizmat':'усл.','Reyting':'Рейтинг','Sharhlar':'Отзывы','Ish soatlari':'Часы','Ish soati':'Часы','Masofa':'От вас','Holat':'Статус',
-  "Yo'nalish":'Маршрут',"Qo'ng'iroq":'Позвонить','Ulashish':'Переслать',
-  'Birinchi tashrifga':'За первый визит',"Birinchi bronda avtomatik hisoblanadi":'Скидка применяется автоматически при первой записи',
-  'Tejaysiz':'Экономия',
-  'Barber haqida':'О барбере',"Ko'proq":'Ещё','Kamroq':'Свернуть','Manzil':'Адрес','Ish kunlari':'Рабочие дни',
-  'Bir nechta xizmatni tanlash mumkin':'Можно выбрать несколько услуг','ta sharh':'отзывов',
-  "Hali sharhlar yo'q":'Отзывов пока нет',"Bronni yakunlagach, birinchi bo'lib sharh qoldiring":'После визита оставьте первый отзыв',
-  'Barber javobi':'Ответ барбера','Mijoz':'Клиент',"Shikoyat qilish":'Пожаловаться',"Shikoyat sababi":'Причина жалобы',
-  "Shikoyat sababini yozing…":'Опишите причину жалобы','Yuborish':'Отправить',
-  "Shikoyat yuborildi, rahmat":'Жалоба отправлена, спасибо',"Sababini yozing":'Укажите причину',
-  'Yopiq':'Закрыто','Ochiq':'Открыто','Topilmadi':'Не найдено','Telegram orqali oching':'Откройте через Telegram',
-  'Xizmatni tanlang':'Выберите услугу','Xizmatlar':'Услуги','Sharhlar ':'Отзывы','Ish namunalari':'Примеры работ',
-  'Du':'Пн','Se':'Вт','Ch':'Ср','Pa':'Чт','Ju':'Пт','Sh':'Сб','Ya':'Вс',
-  "Barber topilmadi":'Барбер не найден',"Bu barber ro'yxatdan olib tashlangan bo'lishi mumkin":'Возможно, барбер удалён из списка',
-  "Xizmatlar hali qo'shilmagan":'Услуги ещё не добавлены',"Barber narxlarni qo'shgach, bron qilish mumkin bo'ladi":'Запись станет доступна, когда барбер добавит цены',
-  "Bu sizning profilingiz":'Это ваш профиль'
-});
-
 /* .page ning kirish animatsiyasi `both` fill bilan transform'ni saqlab qoladi va position:fixed
    avlodlar (yuqori panel, pastki CTA) uchun containing block yaratadi — tugagach qaytarish uchun 'backwards' */
 function dtFixed(){const pg=app.querySelector('.page');if(pg)pg.style.animationFillMode='backwards'}
@@ -84,7 +64,7 @@ async function Detail(id){
   const ratingBlock=()=>{
     if(!rv.length)return `<div class="dt-empty">${icon('star',26)}<div><b>Hali sharhlar yo'q</b><small>Bronni yakunlagach, birinchi bo'lib sharh qoldiring</small></div></div>`;
     const cnt=[5,4,3,2,1].map(n=>rv.filter(r=>Math.round(r.rating)===n).length),mx=Math.max(1,...cnt);
-    return `<div class="dt-rsum"><div class="dt-big"><b>${(b.rating||0).toFixed(1)}</b>${stars(b.rating)}<small><span>${rc}</span> <span>ta sharh</span></small></div>
+    return `<div class="dt-rsum"><div class="dt-big"><b>${(b.rating||0).toFixed(1)}</b>${stars(b.rating)}<small><span>${rc}</span> <span>${ruU(rc,'ta sharh',['отзыв','отзыва','отзывов'])}</span></small></div>
       <div class="dt-bars">${cnt.map((c,i)=>`<div><span>${5-i}</span><i><u style="--w:${Math.round(c/mx*100)}%;--d:${i*70}ms"></u></i></div>`).join('')}</div></div>`+
       `<div class="dt-rvs">${rv.map(r=>`<article class="dt-rv"><div class="dt-rv-h"><span class="dt-av" style="--h:${hmHue(r.client_name||'M')}">${esc((r.client_name||'M').trim()[0]||'M')}</span><div class="grow"><b>${esc(r.client_name||'Mijoz')}</b><small>${dtDate(r.created_at)}</small></div>${stars(r.rating)}</div>${r.text?`<p>${esc(r.text)}</p>`:''}${r.reply?`<div class="dt-reply"><span class="dt-reply-ic">${icon('pole',16)}</span><div><b>Barber javobi</b><p>${esc(r.reply)}</p></div></div>`:''}</article>`).join('')}</div>`;
   };
@@ -166,7 +146,7 @@ async function Detail(id){
   function upd(){
     const tot=svcs.filter(s=>sel.has(s.id)),sum=tot.reduce((a,s)=>a+s.price,0),min=tot.reduce((a,s)=>a+s.minutes,0),fin=money2(sum);
     document.querySelectorAll('.dt-svc').forEach(e=>{const on=sel.has(+e.dataset.id);e.classList.toggle('sel',on);e.setAttribute('aria-checked',on)});
-    $('#dtsm').innerHTML=sel.size?`<span>${sel.size}</span> <span>ta xizmat</span> · <span>${min}</span> <span>daq</span>`:(svcs.length?"<span>Boshlang'ich narx</span>":'<span>Xizmat tanlanmagan</span>');
+    $('#dtsm').innerHTML=sel.size?`<span>${sel.size}</span> <span>${ruU(sel.size,'ta xizmat',['услуга','услуги','услуг'])}</span> · <span>${min}</span> <span>daq</span>`:(svcs.length?"<span>Boshlang'ich narx</span>":'<span>Xizmat tanlanmagan</span>');
     if(!$('#dtn'))$('#dttot').innerHTML=`<b class="hm-num" id="dtn">0</b> <small>so'm</small>`;
     const row=$('#dtchiprow');if(row){const on=!!(sel.size&&disc);row.classList.toggle('on',on);row.setAttribute('aria-hidden',!on);if($('#dtsave'))$('#dtsave').innerHTML=`<span>${fmtN(sum-fin)}</span> <span>so'm</span>`}
     tween(sel.size?fin:minPrice);
@@ -188,7 +168,7 @@ async function Detail(id){
   const toggleFav=async src=>{await fav(b.id,src);sync()};
   $('#fv').onclick=()=>toggleFav($('#fvi'));
   $('#fvt').onclick=()=>toggleFav($('#fvt'));
-  const share=()=>{haptic();const u='https://t.me/share/url?url='+encodeURIComponent(shareLink(b.id))+'&text='+encodeURIComponent(b.name+' — onlayn bron');tg?tg.openTelegramLink(u):window.open(u)};
+  const share=()=>{haptic();const u='https://t.me/share/url?url='+encodeURIComponent(shareLink(b.id))+'&text='+encodeURIComponent(b.name+lg(' — onlayn bron',' — онлайн-запись'));tg?tg.openTelegramLink(u):window.open(u)};
   $('#sh').onclick=share;$('#sht').onclick=share;
   $('#rp').onclick=()=>dtReport(b);
   /* bio: "Ko'proq" faqat matn haqiqatan kesilganda ko'rinadi */
