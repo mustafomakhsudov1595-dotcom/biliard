@@ -310,7 +310,49 @@ Aynan 4 ta turli, amalda ishlaydigan uslub bering (qisqa/o'rta/klassik/zamonaviy
 const analyzeSys = l => ANALYZE_SYS_BASE + (ANALYZE_LANG[l] || '');
 
 
+/* Kalitsiz (Workers AI) rejim: kichik model faqat yuz shakli/soch turini belgilaydi, uslublar tayyor jadvaldan tanlanadi (barqaror natija) */
+const SHAPE_NAME = { oval: ['ovalsimon', 'овальное'], round: ['dumaloq', 'круглое'], square: ['kvadrat', 'квадратное'], rectangle: ["to'rtburchak", 'прямоугольное'], heart: ['yurak shaklidagi', 'сердцевидное'], diamond: ['romb shaklidagi', 'ромбовидное'], triangle: ['uchburchak', 'треугольное'] };
+const HAIR_T = { straight: ['tekis', 'прямые'], wavy: ["to'lqinli", 'волнистые'], curly: ['jingalak', 'кудрявые'] };
+const HAIR_L = { short: ['qisqa', 'короткие'], medium: ["o'rta", 'средние'], long: ['uzun', 'длинные'] };
+const HAIR_D = { thin: ['siyrak', 'редкие'], medium: ["o'rtacha", 'средней густоты'], thick: ['qalin', 'густые'] };
+const STY = {
+  crop: ['Teksturali krop', 'Текстурный кроп', 'short textured crop haircut, mid skin fade on the sides, messy textured fringe', "yon tomonlari qisqa, tepasi tabiiy teksturali — yuzni toza va ochiq qiladi", 'короткие бока и фактурная чёлка — открывает лицо и выглядит аккуратно'],
+  side: ['Klassik yon bo\'lak', 'Классический боковой пробор', 'classic side part haircut, tapered sides, neatly combed', "klassik va ishonchli ko'rinish, har qanday vaziyatga mos", 'классический и уверенный образ, подходит для любого случая'],
+  pomp: ['Pompadur', 'Помпадур', 'modern pompadour, volume on top swept back, low fade on the sides', "tepada hajm yuzni cho'ziq ko'rsatadi va nisbatni muvozanatlaydi", 'объём сверху визуально вытягивает лицо и балансирует пропорции'],
+  under: ['Andekat', 'Андеркат', 'undercut, short faded sides, longer slicked back top', "kontrastli yon tomonlar va silliq tepa — zamonaviy va kuchli", 'контрастные бока и зачёс назад — современно и выразительно'],
+  buzz: ['Qisqa mashinka (buzz)', 'Короткая машинка (баззкат)', 'short even buzz cut, clean edges', "parvarishi oson, aniq jag' chizig'ini ta'kidlaydi", 'проще в уходе, подчёркивает линию челюсти'],
+  quiff: ['Kvif', 'Квифф', 'quiff hairstyle, voluminous front lifted up, short tapered sides', "peshona tepasida hajm — yuzga balandlik va dinamika beradi", 'объём спереди добавляет высоту и динамику'],
+  fcrop: ['Fransuz krop', 'Французский кроп', 'french crop, short forward fringe, skin fade on the sides', "qisqa peshona popugi yuzning uzun qismini muvozanatlaydi", 'короткая чёлка вперёд уравновешивает вытянутые пропорции'],
+  flow: ["O'rta uzun soch", 'Средняя длина', 'medium length layered hair, swept back naturally, soft flow', "yumshoq qatlamlar chiziqlarni yumshatadi", 'мягкие слои смягчают черты лица'],
+  bob: ['Kare (bob)', 'Каре (боб)', "chin length bob haircut, smooth and shiny", "jag' chizig'ini ta'kidlaydi, parvarishi oson", 'подчёркивает линию челюсти, легко укладывать'],
+  layers: ['Uzun qatlamli soch', 'Длинные слои', 'long layered hair with soft face framing layers', "qatlamlar yuz atrofida yumshoq ramka hosil qiladi", 'слои мягко обрамляют лицо'],
+  pixie: ['Pixie (qisqa)', 'Пикси', 'short pixie haircut with textured top', "yuz xususiyatlarini ochib, zamonaviy ko'rinish beradi", 'открывает черты лица, выглядит современно'],
+  lob: ["Lob (o'rta kare)", 'Лоб (удлинённое каре)', 'long bob (lob) haircut at shoulder length, soft waves', "universal va yumshoq, ko'pchilik yuzga yarashadi", 'универсальный и мягкий, подходит большинству'],
+};
+const SHAPE_STY = { oval: ['quiff', 'side', 'crop', 'under'], round: ['pomp', 'quiff', 'under', 'side'], square: ['side', 'buzz', 'crop', 'fcrop'], rectangle: ['fcrop', 'crop', 'side', 'flow'], heart: ['flow', 'side', 'crop', 'fcrop'], diamond: ['fcrop', 'crop', 'flow', 'quiff'], triangle: ['quiff', 'pomp', 'crop', 'under'] };
+const pickKey = (txt, obj, def) => { const t = String(txt || '').toLowerCase(); for (const k of Object.keys(obj)) if (t.includes(k)) return k; return def; };
+async function analyzeFaceCF(env, img, l) {
+  const ru = l === 'ru', I = ru ? 1 : 0;
+  const sys = 'You classify a selfie. Answer with ONE line of JSON only, no explanation. Format example: {"face_visible":true,"gender":"male","face_shape":"oval","hair_type":"straight","hair_length":"short","hair_density":"medium","facial_hair":"none"} . Allowed values: gender male|female; face_shape oval|round|square|rectangle|heart|diamond|triangle; hair_type straight|wavy|curly; hair_length short|medium|long; hair_density thin|medium|thick; facial_hair none|stubble|beard; face_visible true|false.';
+  let raw = '';
+  for (let a = 0; a < 2 && !raw; a++) { try { raw = await claude(env, { system: sys, max: 200, messages: [{ role: 'user', content: [imgBlock(img), { type: 'text', text: 'Classify this face. JSON only.' }] }] }); } catch (e) { if (a) throw e; } }
+  let j = {}; try { j = JSON.parse((raw.match(/\{[\s\S]*?\}/) || ['{}'])[0]); } catch { /* matn bo'yicha qidiramiz */ }
+  if (j.face_visible === false || /"face_visible"\s*:\s*false/.test(raw)) return { usable: false, reason: T(l, 'aiIncomplete') };
+  const shape = pickKey(j.face_shape || raw, SHAPE_NAME, 'oval'), female = String(j.gender || '').toLowerCase().startsWith('f');
+  const ht = pickKey(j.hair_type, HAIR_T, 'straight'), hl = pickKey(j.hair_length, HAIR_L, 'short'), hd = pickKey(j.hair_density, HAIR_D, 'medium');
+  const keys = female ? ['bob', 'layers', 'pixie', 'lob'] : SHAPE_STY[shape];
+  const beard = ['stubble', 'beard'].includes(String(j.facial_hair).toLowerCase());
+  const sn = SHAPE_NAME[shape][I];
+  return {
+    usable: true, gender: female ? 'female' : 'male', face_shape: shape, face_shape_uz: sn, confidence: 0.6,
+    hair: { type: HAIR_T[ht][I], length: HAIR_L[hl][I], density: HAIR_D[hd][I] },
+    facial_hair: beard ? (ru ? 'есть' : 'bor') : (ru ? 'нет' : "yo'q"),
+    summary_uz: ru ? `Форма лица: ${sn}. Волосы: ${HAIR_T[ht][1]}, ${HAIR_L[hl][1]}, ${HAIR_D[hd][1]}. Ниже стили, которые лучше всего сбалансируют ваши пропорции.` : `Yuz shakli: ${sn}. Soch: ${HAIR_T[ht][0]}, ${HAIR_L[hl][0]}, ${HAIR_D[hd][0]}. Quyida yuz nisbatlaringizni eng yaxshi muvozanatlaydigan uslublar.`,
+    styles: keys.map(k => ({ name_uz: STY[k][I], why_uz: STY[k][3 + I], edit_prompt_en: STY[k][2] + (beard ? ', keep the beard unchanged' : '') })),
+  };
+}
 async function analyzeFace(env, img, l) {
+  if (!env.ANTHROPIC_API_KEY) return analyzeFaceCF(env, img, l);
   const out = jsonOf(await claude(env, { system: analyzeSys(l), max: 1500, messages: [{ role: 'user', content: [imgBlock(img), { type: 'text', text: 'Yuzni tahlil qiling.' }] }] }));
   if (out.usable && (!Array.isArray(out.styles) || out.styles.length < 4)) { out.usable = false; out.reason = T(l, 'aiIncomplete'); }
   if (out.styles) out.styles = out.styles.slice(0, 4).map(s => ({ name_uz: clean(s.name_uz, 60), why_uz: clean(s.why_uz, 300), edit_prompt_en: clean(s.edit_prompt_en, 500) }));
@@ -359,7 +401,7 @@ async function sendPhoto(env, chat, b64, caption, kb) {
 
 // Uzoq ishlaydigan ish (tahlil + 4 rasm): Durable Object alarmi ichida, webhook'dan mustaqil
 async function runStyleJob(env, job) {
-  const { chat, img, w, h, origin } = job, l = 'uz';
+  const { chat, img, w, h, origin } = job, l = job.lang === 'ru' ? 'ru' : 'uz';
   try {
     const an = await analyzeFace(env, img, l);
     if (!an.usable) return void await say(env, chat, T(l, 'badSelfie', { reason: an.reason }));
