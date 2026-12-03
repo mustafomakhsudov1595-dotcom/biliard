@@ -252,7 +252,36 @@ async function aiLimit(env, uid, kind, max) {
   await run(env, 'INSERT INTO ai_usage(tg_id,day,kind,n) VALUES(?,?,?,1) ON CONFLICT(tg_id,day,kind) DO UPDATE SET n=n+1', uid, day, kind);
   return (await one(env, 'SELECT n FROM ai_usage WHERE tg_id=? AND day=? AND kind=?', uid, day, kind)).n <= max;
 }
+/* Kalit yo'q bo'lsa — Cloudflare Workers AI (env.AI): matn uchun Llama 3.3, rasm tahlili uchun Llama 3.2 Vision */
+const CF_CHAT = '@cf/meta/llama-3.3-70b-instruct-fp8-fast', CF_VISION = '@cf/meta/llama-3.2-11b-vision-instruct', CF_IMG2IMG = '@cf/runwayml/stable-diffusion-v1-5-img2img';
+const hasChat = env => !!(env.ANTHROPIC_API_KEY || env.AI);
+const hasPhoto = env => !!((env.ANTHROPIC_API_KEY && env.OPENAI_API_KEY) || env.AI);
+async function cfAI(env, model, input) {
+  try { return await env.AI.run(model, input); }
+  catch (e) {
+    if (model === CF_VISION && /agree|license|5016/i.test(String(e.message))) { // Meta litsenziyasini hisob uchun bir marta qabul qilish
+      await env.AI.run(model, { prompt: 'agree' }).catch(() => {});
+      return await env.AI.run(model, input);
+    }
+    throw e;
+  }
+}
+async function cfClaude(env, { system, messages, max }) {
+  let image = null; const msgs = [{ role: 'system', content: system || '' }];
+  for (const m of messages) {
+    if (typeof m.content === 'string') { msgs.push({ role: m.role, content: m.content }); continue; }
+    let text = '';
+    for (const c of m.content) { if (c.type === 'text') text += c.text + '\n'; else if (c.type === 'image' && !image) image = Array.from(bytesOf(c.source.data)); }
+    msgs.push({ role: m.role, content: text.trim() });
+  }
+  const r = image ? await cfAI(env, CF_VISION, { messages: msgs, image, max_tokens: max }) : await cfAI(env, CF_CHAT, { messages: msgs, max_tokens: max });
+  const out = typeof r === 'string' ? r : (r.response ?? r.result?.response ?? '');
+  if (typeof out === 'object') return JSON.stringify(out);
+  if (!out) throw new Error('AI javob bermadi');
+  return String(out);
+}
 async function claude(env, { system, messages, max = 900 }) {
+  if (!env.ANTHROPIC_API_KEY) return cfClaude(env, { system, messages, max });
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
     body: JSON.stringify({ model: CLAUDE_MODEL, max_tokens: max, system, messages }) });
@@ -288,7 +317,16 @@ async function analyzeFace(env, img, l) {
   return out;
 }
 // Rasmda uslubni chizadi; Claude asl rasm bilan solishtirib tekshiradi (bir marta qayta urinadi)
+async function genStyleCF(env, img, style) {
+  const prompt = `portrait photo of the same man, ${style}, realistic haircut, sharp focus, natural skin, detailed hair, photorealistic`;
+  const r = await cfAI(env, CF_IMG2IMG, { prompt, negative_prompt: 'deformed face, different person, blurry, cartoon, extra fingers, bad anatomy, text', image: Array.from(bytesOf(img)), strength: 0.45, guidance: 8, num_steps: 20 });
+  const buf = r instanceof ReadableStream ? await new Response(r).arrayBuffer() : (r instanceof ArrayBuffer ? r : r?.image ? bytesOf(r.image).buffer : null);
+  if (!buf || buf.byteLength < 1000) throw new Error('Rasm yaratilmadi');
+  let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+  return { image: btoa(bin), verified: false, checked: false };
+}
 async function genStyle(env, img, style, size) {
+  if (!env.OPENAI_API_KEY) return genStyleCF(env, img, style);
   const prompt = `Edit this photo: change ONLY the hairstyle to: ${style}. Keep the exact same person: identical face, facial features, skin tone and texture, facial hair, expression, age, head pose and angle, clothing, background and lighting. Photorealistic result with natural hair texture, realistic hairline and natural shading — no stylization, no cartoon look, no text, no watermark.`;
   let best = null;
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -349,7 +387,7 @@ export class StyleJob {
 
 async function aiPhoto(env, m, origin, l) {
   const chat = m.chat.id;
-  if (!env.ANTHROPIC_API_KEY || !env.OPENAI_API_KEY) return say(env, chat, T(l, 'aiOffPhoto'));
+  if (!hasPhoto(env)) return say(env, chat, T(l, 'aiOffPhoto'));
   if (!(await aiLimit(env, chat, 'analyze', 6))) return say(env, chat, T(l, 'limitPhoto'));
   const ph = m.photo[m.photo.length - 1];
   await say(env, chat, T(l, 'photoGot'));
@@ -364,7 +402,7 @@ async function aiPhoto(env, m, origin, l) {
 
 async function aiText(env, m, l) {
   const chat = m.chat.id;
-  if (!env.ANTHROPIC_API_KEY) return say(env, chat, T(l, 'aiOff'));
+  if (!hasChat(env)) return say(env, chat, T(l, 'aiOff'));
   if (!(await aiLimit(env, chat, 'chat', 60))) return say(env, chat, T(l, 'limitChat'));
   tg(env, 'sendChatAction', { chat_id: chat, action: 'typing' });
   await run(env, 'INSERT INTO ai_chat(tg_id,role,content) VALUES(?,?,?)', chat, 'user', clean(m.text, 1500));
