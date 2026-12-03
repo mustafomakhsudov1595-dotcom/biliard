@@ -1,3 +1,4 @@
+import { tgToUser, html as tgHtml } from "./tg";
 import { norm } from "./search";
 export const PART_FLOW = ["pending_payment", "confirmed", "packing", "ready", "shipped", "delivered"] as const;
 export const STATUS_UZ: Record<string, string> = { pending_payment: "To'lov kutilmoqda", confirmed: "Tasdiqlandi", packing: "Yig'ilmoqda", ready: "Topshirishga tayyor", shipped: "Yo'lda", delivered: "Yetkazildi", failed_delivery: "Yetkazib bo'lmadi", cancelled: "Bekor qilindi", expired: "Muddati tugadi", returned: "Qaytarildi" };
@@ -50,7 +51,10 @@ export async function quote(db: D1Database, cart: string, region: string | null,
 export async function audit(db: D1Database, actor: number | null, action: string, entity: string, id: string | number | null, detail?: unknown) {
   await db.prepare("INSERT INTO audit_logs(actor_id,action,entity,entity_id,detail) VALUES(?,?,?,?,?)").bind(actor, action, entity, id == null ? null : String(id), detail ? JSON.stringify(detail) : null).run();
 }
-export async function notify(db: D1Database, userId: number, title: string, body = "") { await db.prepare("INSERT INTO notifications(user_id,title,body) VALUES(?,?,?)").bind(userId, title, body).run(); }
+export async function notify(db: D1Database, userId: number, title: string, body = "", opts?: { link?: string; buttons?: { text: string; cb?: string; web?: string; url?: string }[][] }) {
+  await db.prepare("INSERT INTO notifications(user_id,title,body) VALUES(?,?,?)").bind(userId, title, body).run();
+  try { await tgToUser(db, userId, `🔔 <b>${tgHtml(title)}</b>${body ? "\n" + tgHtml(body) : ""}`, opts?.buttons ?? (opts?.link ? [[{ text: "Ochish", web: opts.link }]] : undefined)); } catch (e) { console.error("tg enqueue", e); }
+}
 
 export async function commissionPct(db: D1Database, storeId: number, categoryId: number): Promise<number> {
   const r = await db.prepare("SELECT sl.commission_pct s, c.commission_pct c FROM stores st JOIN sellers sl ON sl.id=st.seller_id, categories c WHERE st.id=? AND c.id=?").bind(storeId, categoryId).first<{ s: number | null; c: number }>();
@@ -93,7 +97,8 @@ export async function createOrder(db: D1Database, o: NewOrder): Promise<{ ok: tr
     await db.prepare("INSERT INTO payments(order_id,provider,amount,status,idempotency_key) VALUES(?,?,?,?,?)").bind(orderId, o.payment, q.total, online ? "initiated" : "pending_cod", "pay-" + o.key).run();
     if (q.couponOk) await db.prepare("UPDATE coupons SET used=used+1 WHERE code=?").bind(o.coupon!.trim().toUpperCase()).run();
     await db.prepare("DELETE FROM cart_items WHERE cart=?").bind(o.cart).run();
-    await notify(db, o.userId, `Buyurtma ${number} qabul qilindi`, online ? "To'lovni yakunlang" : "Naqd to'lov — yetkazib berilganda");
+    await notify(db, o.userId, `Buyurtma ${number} qabul qilindi`, online ? "To'lovni yakunlang" : "Naqd to'lov — yetkazib berilganda", { link: `/order/${orderId}` });
+    if (!online) await notifySellers(db, orderId, number);
     return { ok: true, orderId, number };
   } catch (err) {
     await db.batch(q.lines.map((l) => db.prepare("UPDATE products SET stock=stock+? WHERE id=?").bind(l.qty, l.product_id)));
@@ -122,7 +127,8 @@ export async function capturePayment(db: D1Database, orderId: number, provider: 
   await db.prepare("UPDATE orders SET payment_status='paid',status='confirmed',expires_at=NULL WHERE id=?").bind(orderId).run();
   const parts = await db.prepare("SELECT id FROM order_parts WHERE order_id=?").bind(orderId).all<{ id: number }>();
   for (const p of parts.results) { await db.prepare("UPDATE order_parts SET status='confirmed' WHERE id=?").bind(p.id).run(); await db.prepare("INSERT INTO order_events(order_id,part_id,status,note) VALUES(?,?,?,?)").bind(orderId, p.id, "confirmed", "To'lov tasdiqlandi (" + provider + ")").run(); await ledgerOnConfirm(db, p.id); }
-  await notify(db, o.user_id, `To'lov qabul qilindi: ${o.number}`);
+  await notify(db, o.user_id, `To'lov qabul qilindi: ${o.number}`, "", { link: `/order/${orderId}` });
+  await notifySellers(db, orderId, o.number);
   return { ok: true };
 }
 
@@ -151,7 +157,7 @@ export async function setPartStatus(db: D1Database, partId: number, to: string, 
     await db.batch([db.prepare("INSERT INTO ledger(store_id,part_id,type,bucket,amount) VALUES(?,?,'settle','pending',?)").bind(p.store_id, partId, -net), db.prepare("INSERT INTO ledger(store_id,part_id,type,bucket,amount) VALUES(?,?,'settle','available',?)").bind(p.store_id, partId, net), db.prepare("UPDATE products SET sold_count=sold_count+(SELECT COALESCE(SUM(qty),0) FROM order_items WHERE part_id=? AND product_id=products.id) WHERE id IN (SELECT product_id FROM order_items WHERE part_id=?)").bind(partId, partId)]);
   }
   await recomputeOrder(db, p.order_id, p.payment_method, actor);
-  await notify(db, p.user_id, `Buyurtma ${p.number}: ${STATUS_UZ[to]}`);
+  await notify(db, p.user_id, `Buyurtma ${p.number}: ${STATUS_UZ[to]}`, note ? String(note).slice(0, 200) : "", { link: `/order/${p.order_id}` });
   return { ok: true };
 }
 export async function recomputeOrder(db: D1Database, orderId: number, paymentMethod: string, actor: number | null) {
@@ -193,3 +199,13 @@ export async function profit(db: D1Database, storeId: number) {
   return { actual: await build("p.status='delivered'"), estimated: await build("p.status IN('confirmed','packing','ready','shipped')") };
 }
 export function buildSearchText(title: string, brand: string | null, titleRu: string | null) { return norm([title, brand ?? "", titleRu ?? ""].join(" ")); }
+
+// Tell each seller about a confirmed part (COD orders at creation, online orders after verified payment).
+export async function notifySellers(db: D1Database, orderId: number, number: string) {
+  const parts = (await db.prepare("SELECT p.id,p.subtotal,p.status,sl.user_id FROM order_parts p JOIN stores s ON s.id=p.store_id JOIN sellers sl ON sl.id=s.seller_id WHERE p.order_id=?").bind(orderId).all<any>()).results;
+  for (const p of parts) {
+    if (p.status !== "confirmed") continue;
+    const items = (await db.prepare("SELECT title,qty FROM order_items WHERE part_id=? LIMIT 4").bind(p.id).all<any>()).results;
+    await notify(db, p.user_id, `Yangi buyurtma ${number}`, `${items.map((i) => `${i.title} × ${i.qty}`).join(", ")} — ${p.subtotal.toLocaleString("ru-RU")} so'm`, { buttons: [[{ text: "📦 Yig'ishni boshlash", cb: `sp:${p.id}:packing` }], [{ text: "Buyurtmani ochish", web: `/seller/orders/${p.id}` }]] });
+  }
+}

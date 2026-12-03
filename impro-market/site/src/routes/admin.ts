@@ -3,12 +3,16 @@ import { e, som, slugify } from "../lib/h";
 import { can, ADMIN_ROLES, ROLE_LABELS } from "../lib/rbac";
 import { setPartStatus, sellerNext, STATUS_UZ, audit, notify } from "../lib/shop";
 import { hashPassword, normPhone, validPhone } from "../lib/auth";
+import { moderateProduct, draftTicketReply } from "../lib/assistant";
+import { setupBot, botUsername } from "./bot";
+import { providerOf, aiEnabled } from "../lib/llm";
 export const admin = newApp();
 
 const NAV: [string, string, string][] = [
   ["dashboard", "Boshqaruv", "*any"], ["users", "Mijozlar", "users:view"], ["sellers", "Sotuvchilar", "sellers"], ["products", "Mahsulotlar", "products"], ["categories", "Kategoriyalar", "categories"],
   ["orders", "Buyurtmalar", "orders:view"], ["shipments", "Yetkazib berish", "shipments"], ["payments", "To'lovlar", "payments"], ["refunds", "Qaytarishlar", "refunds"], ["finance", "Moliya va payout", "finance"], ["commissions", "Komissiyalar", "commissions"],
   ["promotions", "Promokodlar", "promotions"], ["banners", "Bannerlar", "banners"], ["reviews", "Sharhlar", "reviews"], ["support", "Shikoyat va yordam", "support"], ["cms", "Sayt kontenti", "cms"], ["analytics", "Hisobotlar", "analytics"],
+  ["telegram", "Telegram bot", "telegram"], ["ai", "AI yordamchi", "ai"],
   ["staff", "Administratorlar", "staff"], ["roles", "Rollar", "staff"], ["audit-logs", "Audit loglari", "audit"], ["settings", "Sozlamalar", "settings"],
 ];
 const role = (c: C) => c.get("user")?.admin_role ?? null;
@@ -83,7 +87,7 @@ POST("/admin/sellers/:id/doc/:d/:st", "sellers", async (c) => { const st = c.req
 // ───────── Products moderation ─────────
 GET("/admin/products", "products", async (c) => {
   const s = c.req.query("s") ?? "pending"; const rows = (await c.env.DB.prepare("SELECT p.id,p.title,p.price,p.stock,p.status,p.reject_reason,p.slug,st.name store,cat.name_uz cat FROM products p JOIN stores st ON st.id=p.store_id JOIN categories cat ON cat.id=p.category_id WHERE p.status=? ORDER BY p.id DESC LIMIT 100").bind(s).all<any>()).results;
-  return page(c, "products", "Mahsulotlar moderatsiyasi", h`<div class="subcats">${["pending", "active", "rejected", "hidden", "draft"].map((x) => h`<a href="/admin/products?s=${x}" class="${s === x ? "on" : ""}">${x}</a>`)}</div>${rows.length ? tbl(["Mahsulot", "Do'kon", "Narx", "Qoldiq", "Amal"], rows.map((p) => h`<tr><td><a href="/product/${p.slug}" style="color:var(--v)" target="_blank"><b>${p.title}</b></a><div class="sm muted">${p.cat}</div>${p.reject_reason ? h`<div class="sm" style="color:var(--bad)">${p.reject_reason}</div>` : ""}</td><td>${p.store}</td><td>${som(p.price)}</td><td>${p.stock}</td><td><div class="row" style="flex-wrap:wrap">${p.status !== "active" ? act(`/admin/products/${p.id}/approve`, "Tasdiqlash", "", "") : act(`/admin/products/${p.id}/hide`, "Yashirish")}${p.status !== "rejected" ? h`<form method="post" action="/admin/products/${p.id}/reject" class="row"><input name="reason" required minlength="5" placeholder="Sabab" style="border:1.5px solid var(--line);border-radius:10px;padding:0 10px;height:36px;width:150px"><button class="btn sm danger">Rad</button></form>` : ""}</div></td></tr>`)) : none("Bu holatda mahsulot yo'q")}`);
+  return page(c, "products", "Mahsulotlar moderatsiyasi", h`<div class="subcats">${["pending", "active", "rejected", "hidden", "draft"].map((x) => h`<a href="/admin/products?s=${x}" class="${s === x ? "on" : ""}">${x}</a>`)}</div>${rows.length ? tbl(["Mahsulot", "Do'kon", "Narx", "Qoldiq", "Amal"], rows.map((p) => h`<tr><td><a href="/product/${p.slug}" style="color:var(--v)" target="_blank"><b>${p.title}</b></a><div class="sm muted">${p.cat}</div>${p.reject_reason ? h`<div class="sm" style="color:var(--bad)">${p.reject_reason}</div>` : ""}</td><td>${p.store}</td><td>${som(p.price)}</td><td>${p.stock}</td><td><div class="row" style="flex-wrap:wrap">${ok(c, "ai:use") ? act(`/admin/products/${p.id}/ai`, "AI tekshiruv") : ""}${p.status !== "active" ? act(`/admin/products/${p.id}/approve`, "Tasdiqlash", "", "") : act(`/admin/products/${p.id}/hide`, "Yashirish")}${p.status !== "rejected" ? h`<form method="post" action="/admin/products/${p.id}/reject" class="row"><input name="reason" required minlength="5" placeholder="Sabab" style="border:1.5px solid var(--line);border-radius:10px;padding:0 10px;height:36px;width:150px"><button class="btn sm danger">Rad</button></form>` : ""}</div></td></tr>`)) : none("Bu holatda mahsulot yo'q")}`);
 });
 POST("/admin/products/:id/approve", "products", async (c) => { const id = int(c.req.param("id")); await c.env.DB.prepare("UPDATE products SET status='active',reject_reason=NULL WHERE id=?").bind(id).run(); await audit(c.env.DB, uid(c), "product.approve", "product", id); return back(c, "/admin/products", true, "Tasdiqlandi — saytda ko'rinadi"); });
 POST("/admin/products/:id/hide", "products", async (c) => { const id = int(c.req.param("id")); await c.env.DB.prepare("UPDATE products SET status='hidden' WHERE id=?").bind(id).run(); await audit(c.env.DB, uid(c), "product.hide", "product", id); return back(c, "/admin/products?s=active", true, "Yashirildi"); });
@@ -190,7 +194,7 @@ POST("/admin/reviews/:id/:st", "reviews", async (c) => {
 // ───────── Support / disputes ─────────
 GET("/admin/support", "support", async (c) => {
   const ts = (await c.env.DB.prepare("SELECT t.*,u.name FROM tickets t JOIN users u ON u.id=t.user_id ORDER BY (t.status='open') DESC,t.id DESC LIMIT 100").all<any>()).results;
-  return page(c, "support", "Shikoyat va yordam", h`${ts.length ? ts.map((t) => h`<div class="card" style="margin-bottom:8px"><div class="row"><b>${t.subject}</b><span class="tag ${t.status === "open" ? "warn" : "ok"}">${t.status === "open" ? "Ochiq" : "Javob berilgan"}</span><span class="sm muted right">${t.name} · ${t.created_at.slice(0, 16)}</span></div><p class="sm">${t.body}</p>${t.reply ? h`<div class="alert info"><b>Javob:</b> ${t.reply}</div>` : h`<form method="post" action="/admin/support/${t.id}" class="row" style="flex-wrap:wrap"><input name="reply" required minlength="3" placeholder="Javob yozing" style="flex:1;border:1.5px solid var(--line);border-radius:12px;padding:0 14px;height:42px"><button class="btn sm">Yuborish</button></form>`}</div>`) : none("Murojaatlar yo'q")}`);
+  return page(c, "support", "Shikoyat va yordam", h`${ts.length ? ts.map((t) => h`<div class="card" style="margin-bottom:8px"><div class="row"><b>${t.subject}</b><span class="tag ${t.status === "open" ? "warn" : "ok"}">${t.status === "open" ? "Ochiq" : "Javob berilgan"}</span><span class="sm muted right">${t.name} · ${t.created_at.slice(0, 16)}</span></div><p class="sm">${t.body}</p>${t.reply ? h`<div class="alert info"><b>Javob:</b> ${t.reply}</div>` : h`<form method="post" action="/admin/support/${t.id}" class="row" style="flex-wrap:wrap"><input name="reply" required minlength="3" placeholder="Javob yozing" style="flex:1;border:1.5px solid var(--line);border-radius:12px;padding:0 14px;height:42px"><button class="btn sm">Yuborish</button></form><form method="post" action="/admin/support/${t.id}/ai-draft" style="margin-top:8px">${ok(c, "ai:use") ? h`<button class="btn sm ghost">AI javob qoralamasi</button>` : ""}</form>`}</div>`) : none("Murojaatlar yo'q")}`);
 });
 POST("/admin/support/:id", "support", async (c) => { const id = int(c.req.param("id")); const rep = fval(await c.req.parseBody(), "reply"); const t = await c.env.DB.prepare("SELECT user_id FROM tickets WHERE id=?").bind(id).first<any>(); if (!t || rep.length < 3) return back(c, "/admin/support", false, "Javob yozing"); await c.env.DB.prepare("UPDATE tickets SET reply=?,replied_by=?,status='answered' WHERE id=?").bind(rep.slice(0, 1500), uid(c), id).run(); await notify(c.env.DB, t.user_id, "Murojaatingizga javob berildi", rep.slice(0, 120)); await audit(c.env.DB, uid(c), "ticket.reply", "ticket", id); return back(c, "/admin/support", true, "Javob yuborildi"); });
 
@@ -239,4 +243,71 @@ POST("/admin/settings/purge-demo", "settings", async (c) => {
   const db = c.env.DB; await db.batch([db.prepare("UPDATE products SET status='hidden' WHERE is_demo=1"), db.prepare("UPDATE sellers SET status='suspended',verified_at=NULL WHERE is_demo=1"), db.prepare("UPDATE coupons SET active=0 WHERE code='DEMO10'"), db.prepare("DELETE FROM banners WHERE title IN('Yangi mavsum chegirmalari','Smartfonlar','Kiyim va poyabzal')"), db.prepare("UPDATE settings SET v='0' WHERE k='demo_banner'")]);
   for (const t of ["DELETE FROM cart_items WHERE product_id IN (SELECT id FROM products WHERE is_demo=1)", "DELETE FROM favorites WHERE product_id IN (SELECT id FROM products WHERE is_demo=1)", "DELETE FROM product_images WHERE product_id IN (SELECT id FROM products WHERE is_demo=1 AND id NOT IN (SELECT product_id FROM order_items))", "DELETE FROM products WHERE is_demo=1 AND id NOT IN (SELECT product_id FROM order_items)"]) { try { await db.prepare(t).run(); } catch {} }
   await audit(db, uid(c), "settings.purge_demo", "setting", null); bustCats(); bustDemo(); return back(c, "/admin/settings", true, "Demo ma'lumotlar yashirildi/o'chirildi");
+});
+
+// ───────── AI helpers for staff (suggestions only — humans decide) ─────────
+const RISK_UZ: Record<string, string> = { low: "Past xavf", medium: "O'rtacha xavf", high: "Yuqori xavf" };
+POST("/admin/products/:id/ai", "ai:use", async (c) => {
+  const id = int(c.req.param("id")); const p = await c.env.DB.prepare("SELECT id,title,slug FROM products WHERE id=?").bind(id).first<any>(); if (!p) return notFound(c);
+  const r = await moderateProduct(c.env, id, `u:${uid(c)}`, uid(c));
+  await audit(c.env.DB, uid(c), "ai.moderate", "product", id, { risk: r?.risk });
+  return page(c, "products", "AI tekshiruv natijasi", h`<div class="card"><h3>${p.title}</h3><p><span class="tag ${r?.risk === "low" ? "ok" : "warn"}">${RISK_UZ[r?.risk ?? "low"]}</span> <span class="muted sm">manba: ${r?.source}</span></p>${r?.flags.length ? h`<ul>${r.flags.map((f: string) => h`<li>${f}</li>`)}</ul>` : h`<p>Shubhali belgilar topilmadi.</p>`}<p class="sm muted">${r?.note} Tavsiya: <b>${r?.suggestion === "approve" ? "tasdiqlash" : r?.suggestion === "reject" ? "rad etish" : "qo'lda ko'rib chiqish"}</b>.</p><a class="btn" href="/admin/products">Orqaga</a> <a class="btn ghost" href="/product/${p.slug}" target="_blank">Mahsulotni ochish</a></div>`);
+});
+POST("/admin/support/:id/ai-draft", "ai:use", async (c) => {
+  const id = int(c.req.param("id")); const t = await c.env.DB.prepare("SELECT id,subject,body FROM tickets WHERE id=?").bind(id).first<any>(); if (!t) return notFound(c);
+  const r = await draftTicketReply(c.env, t, `u:${uid(c)}`, uid(c));
+  return page(c, "support", "Javob qoralamasi (AI)", h`<div class="card"><h3>${t.subject}</h3><p class="sm">${t.body}</p>${r.ok ? h`<form method="post" action="/admin/support/${t.id}"><div class="f"><label>Qoralama — tahrirlang va yuboring</label><textarea name="reply" rows="6" maxlength="1500">${r.text}</textarea></div><button class="btn">Mijozga yuborish</button> <a class="btn ghost" href="/admin/support">Bekor</a></form><p class="sm muted">AI faqat qoralama yozadi. Va'da berilgan narsalarni tekshiring.</p>` : h`<div class="alert err">AI hozir ishlamadi (${r.error}). Javobni qo'lda yozing.</div><a class="btn" href="/admin/support">Orqaga</a>`}</div>`);
+});
+
+// ───────── Telegram bot control ─────────
+GET("/admin/telegram", "telegram", async (c) => {
+  const db = c.env.DB; const one = async (q: string) => (await db.prepare(q).first<{ n: number }>())?.n ?? 0;
+  const [chats, linked, promo, blocked, queued, sent, failed] = await Promise.all([one("SELECT COUNT(*) n FROM tg_chats"), one("SELECT COUNT(*) n FROM tg_chats WHERE user_id IS NOT NULL"), one("SELECT COUNT(*) n FROM tg_chats WHERE promo=1 AND blocked=0"), one("SELECT COUNT(*) n FROM tg_chats WHERE blocked=1"), one("SELECT COUNT(*) n FROM tg_outbox WHERE status='queued'"), one("SELECT COUNT(*) n FROM tg_outbox WHERE status='sent' AND sent_at>=datetime('now','-1 day')"), one("SELECT COUNT(*) n FROM tg_outbox WHERE status='failed'")]);
+  const bc = (await db.prepare("SELECT id,text,total,created_at FROM broadcasts ORDER BY id DESC LIMIT 5").all<any>()).results;
+  const bot = c.env.BOT_TOKEN ? await botUsername(c.env) : null; const card = (t: string, v: unknown) => h`<div class="card"><span class="muted sm">${t}</span><b style="display:block;font-size:22px;margin-top:4px">${v}</b></div>`;
+  return page(c, "telegram", "Telegram bot", h`${!c.env.BOT_TOKEN ? h`<div class="alert err">BOT_TOKEN sozlanmagan.</div>` : h`<div class="alert info">Bot: <b>@${bot ?? "?"}</b>. Webhook, buyruqlar va menyu tugmasini quyidagi tugma sozlaydi.</div>`}
+  <div class="kpi">${card("Chatlar", chats)}${card("Hisobga ulangan", linked)}${card("Aksiya olishga rozi", promo)}${card("Botni bloklagan", blocked)}</div>
+  <div class="kpi" style="margin-top:12px">${card("Navbatda", queued)}${card("24 soatda yuborilgan", sent)}${card("Yuborilmagan", failed)}</div>
+  <div class="card" style="margin-top:16px"><h3>Botni sozlash</h3><p class="sm muted">Webhook, buyruqlar (uz/ru/en), menyu tugmasi va tavsifni Telegramga yuboradi. Inline qidiruvni yoqish uchun @BotFather da <code>/setinline</code> ni o'zingiz bajaring.</p><form method="post" action="/admin/telegram/setup"><button class="btn">Botni sozlash / yangilash</button></form></div>
+  <div class="card" style="margin-top:16px"><h3>Xabar yuborish (broadcast)</h3><p class="sm muted">Faqat botga yozgan va /stop qilmagan foydalanuvchilarga ketadi (${promo} ta). Navbat daqiqasiga 50 ta xabar tezligida yuboriladi. Spam qilmang.</p>
+  <form method="post" action="/admin/telegram/broadcast"><div class="f"><label>Matn (≤ 600 belgi)</label><textarea name="text" rows="4" maxlength="600" required></textarea></div><div class="f"><label>Tugma havolasi (ixtiyoriy, saytdagi yo'l, masalan /catalog)</label><input name="link" maxlength="120" placeholder="/catalog"></div><button class="btn" data-confirm="${promo} ta foydalanuvchiga yuborilsinmi?">Yuborish</button></form></div>
+  ${bc.length ? h`<h3 style="margin-top:20px">So'nggi xabarlar</h3>${tbl(["Vaqt", "Matn", "Qabul qiluvchi"], bc.map((b) => h`<tr><td>${b.created_at.slice(0, 16)}</td><td>${b.text.slice(0, 80)}</td><td>${b.total}</td></tr>`))}` : ""}`);
+});
+POST("/admin/telegram/setup", "telegram", async (c) => {
+  if (!c.env.BOT_TOKEN || !c.env.WEBHOOK_SECRET) return back(c, "/admin/telegram", false, "BOT_TOKEN yoki WEBHOOK_SECRET yo'q");
+  const out = await setupBot(c.env, new URL(c.req.url).origin); await audit(c.env.DB, uid(c), "telegram.setup", "setting", null, out);
+  const bad = out.some((x) => /xato|error|Bad|Forbidden|Unauthorized/i.test(x) && !/OK$/.test(x));
+  return back(c, "/admin/telegram", !bad, out.join(" · "));
+});
+POST("/admin/telegram/broadcast", "telegram", async (c) => {
+  const db = c.env.DB; const b = await c.req.parseBody(); const text = fval(b, "text").slice(0, 600); const link = fval(b, "link");
+  if (text.length < 5) return back(c, "/admin/telegram", false, "Matn juda qisqa");
+  if (link && !/^\/[\w\-./?=&%]*$/.test(link)) return back(c, "/admin/telegram", false, "Havola noto'g'ri");
+  const { enqueue, siteUrl, html } = await import("../lib/tg");
+  const base = await siteUrl(db); const chats = (await db.prepare("SELECT chat_id FROM tg_chats WHERE promo=1 AND blocked=0 LIMIT 5000").all<{ chat_id: string }>()).results;
+  if (!chats.length) return back(c, "/admin/telegram", false, "Qabul qiluvchi yo'q");
+  const bid = (await db.prepare("INSERT INTO broadcasts(text,link,created_by,total) VALUES(?,?,?,?)").bind(text, link || null, uid(c), chats.length).run()).meta.last_row_id;
+  for (const ch of chats) await enqueue(db, ch.chat_id, { p: { chat_id: ch.chat_id, text: html(text) + "\n\n<i>Aksiyalarni o'chirish: /stop</i>", parse_mode: "HTML", ...(link ? { reply_markup: { inline_keyboard: [[{ text: "Ochish", web_app: { url: base + link } }]] } } : {}) } }, "broadcast", Number(bid));
+  await audit(db, uid(c), "telegram.broadcast", "broadcast", Number(bid), { total: chats.length });
+  return back(c, "/admin/telegram", true, `${chats.length} ta xabar navbatga qo'yildi`);
+});
+
+// ───────── AI control ─────────
+GET("/admin/ai", "ai", async (c) => {
+  const db = c.env.DB; const on = await aiEnabled(db); const prov = providerOf(c.env);
+  const cap = (await db.prepare("SELECT v FROM settings WHERE k='ai_daily_cap'").first<{ v: string }>())?.v ?? "3000";
+  const st = (await db.prepare("SELECT kind,COUNT(*) n,SUM(ok) ok,CAST(AVG(ms) AS INTEGER) ms FROM ai_logs WHERE at>=datetime('now','-7 days') GROUP BY kind ORDER BY n DESC").all<any>()).results;
+  const today = (await db.prepare("SELECT COUNT(*) n FROM ai_logs WHERE at>=date('now')").first<{ n: number }>())?.n ?? 0;
+  const errs = (await db.prepare("SELECT kind,note,at FROM ai_logs WHERE ok=0 ORDER BY id DESC LIMIT 8").all<any>()).results;
+  const KIND: Record<string, string> = { answer: "Xaridor javobi", plan: "Qidiruv rejasi", describe: "Sotuvchi tavsifi", moderate: "Moderatsiya", ticket: "Javob qoralamasi" };
+  return page(c, "ai", "AI yordamchi", h`<div class="alert info">Provayder: <b>${prov === "workers-ai" ? "Cloudflare Workers AI" : prov === "anthropic" ? "Anthropic" : prov === "mock" ? "Sinov (mock)" : "sozlanmagan"}</b>. AI faqat yordam beradi: moderatsiya va to'lov qarorlarini odam qabul qiladi, narx/qoldiq bazadan olinadi.</div>
+  <div class="card"><h3>Holat</h3><p>Bugun: <b>${today}</b> / ${cap} so'rov. Holat: <b>${on ? "yoqilgan" : "o'chirilgan"}</b></p>
+  <form method="post" action="/admin/ai/settings" class="row" style="flex-wrap:wrap"><label class="row"><input type="checkbox" name="on" value="1" ${on ? "checked" : ""}> AI yoqilgan</label><label class="row">Kunlik limit <input name="cap" value="${cap}" inputmode="numeric" style="width:100px;border:1.5px solid var(--line);border-radius:10px;height:38px;padding:0 10px"></label><button class="btn sm">Saqlash</button></form></div>
+  <h3 style="margin-top:20px">So'nggi 7 kun</h3>${st.length ? tbl(["Turi", "So'rovlar", "Muvaffaqiyatli", "O'rtacha ms"], st.map((r) => h`<tr><td>${KIND[r.kind] ?? r.kind}</td><td>${r.n}</td><td>${r.ok}</td><td>${r.ms}</td></tr>`)) : none("Hali so'rovlar yo'q")}
+  ${errs.length ? h`<h3 style="margin-top:20px">So'nggi xatolar</h3>${tbl(["Vaqt", "Turi", "Sabab"], errs.map((r) => h`<tr><td>${r.at.slice(0, 16)}</td><td>${r.kind}</td><td>${r.note}</td></tr>`))}` : ""}`);
+});
+POST("/admin/ai/settings", "ai", async (c) => {
+  const b = await c.req.parseBody(); const cap = Math.min(100000, Math.max(0, int(b.cap)));
+  await c.env.DB.batch([c.env.DB.prepare("INSERT INTO settings(k,v) VALUES('ai_enabled',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(b.on ? "1" : "0"), c.env.DB.prepare("INSERT INTO settings(k,v) VALUES('ai_daily_cap',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(String(cap))]);
+  await audit(c.env.DB, uid(c), "ai.settings", "setting", null, { on: !!b.on, cap }); return back(c, "/admin/ai", true, "Saqlandi");
 });

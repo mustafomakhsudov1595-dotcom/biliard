@@ -219,3 +219,15 @@ footer.ft{background:linear-gradient(180deg,#171923,#0f1018)}
 }
 @media(hover:none){.pc:hover{transform:none;box-shadow:none;border-color:#ECEDF3}}
 @media(max-width:639px){.price{font-size:clamp(14px,4.1vw,16.5px)}.pc .add{width:40px;height:40px;border-radius:12px}.pc .foot{gap:6px}.pc .bd{padding:10px 10px 12px}.rail .pc{flex-basis:172px}}
+
+/* AI assistant */
+.ai{max-width:760px;margin:0 auto}
+.ailog{display:flex;flex-direction:column;gap:10px;background:var(--surface,#F5F5FA);border:1px solid var(--line,#E8E9EF);border-radius:18px;padding:14px;min-height:260px;max-height:55vh;overflow:auto;margin-bottom:12px}
+.aib{max-width:86%;padding:10px 14px;border-radius:16px;line-height:1.5;font-size:15px;white-space:pre-wrap;word-break:break-word}
+.aib.bot{background:#fff;border:1px solid var(--line,#E8E9EF);align-self:flex-start;border-bottom-left-radius:6px}
+.aib.me{background:var(--v,#6D5CE7);color:#fff;align-self:flex-end;border-bottom-right-radius:6px}
+.aic{display:flex;gap:12px;align-items:center;background:#fff;border:1px solid var(--line,#E8E9EF);border-radius:14px;padding:8px 12px;align-self:flex-start;max-width:92%;text-decoration:none;color:inherit}
+.aic img{border-radius:10px;object-fit:cover;flex:none}
+.aic:hover{border-color:var(--v,#6D5CE7)}
+.chip{border:1px solid var(--line,#E8E9EF);background:#fff;border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer}
+.chip:hover{border-color:var(--v,#6D5CE7);color:var(--v,#6D5CE7)}
