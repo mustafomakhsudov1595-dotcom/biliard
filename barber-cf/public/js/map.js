@@ -44,7 +44,7 @@ const MP={
   ST:{voyager:1,dark:1,sat:1,vector:1},
   // Qatlam zanjiri: birinchisi ishlamasa butun qatlam keyingisiga almashadi (Worker ichida esa har bir plitka uchun alohida provayder zanjiri bor).
   // dark -> osm: yorug' OSM plitkasi CSS inversiya (mp-inv) bilan qorong'ilashtiriladi; sat -> voyager: sun'iy yo'ldosh umuman ishlamasa ko'cha xaritasi.
-  CHAIN:{voyager:['voyager','osm'],dark:['dark','osm'],osm:['osm','voyager'],sat:['sat','voyager']},
+  CHAIN:{voyager:['voyager','osm','odir','edir'],dark:['dark','osm','odir','edir'],osm:['osm','voyager','odir','edir'],sat:['sat','sdir','voyager','odir']},
   RETINA:{voyager:1,dark:1},   // faqat CARTO plitkalari @2x beradi (Worker `.../y@2x` ni qo'llaydi)
   STYLES:[['voyager',"Ko'cha",'map'],['dark',"Qorong'i",'moon'],['sat',"Sun'iy yo'ldosh",'globe'],['vector','Vektor','mp-roads']],
   DEF:[41.3111,69.2797],
@@ -93,9 +93,10 @@ function addTiles(map,style,opts){
   const ctl={style,loaded:0,failed:false,get layer(){return layer},get provider(){return chain[i]},stop};
   function stop(){dead=true;clearTimeout(timer);map.off('unload',stop);if(layer){try{map.removeLayer(layer)}catch(e){}layer=null}}
   function mk(){
-    const pv=chain[i],sat=pv==='sat',retina=!!MP.RETINA[pv]&&!!(L.Browser&&L.Browser.retina);
+    const pv=chain[i],sat=pv==='sat'||pv==='sdir',retina=!!MP.RETINA[pv]&&!!(L.Browser&&L.Browser.retina);
     // {r} -> '@2x' (CARTO retina: 1 so'rov = 512px rasm, 256 CSS px'da o'tkir); boshqa provayderlarda r='' (detectRetina ishlatilmaydi: plitkalar soni 4x oshmasin)
-    layer=L.tileLayer(`/tiles/${pv}/{z}/{x}/{y}{r}{q}`,{
+    const DIR={odir:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',edir:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',sdir:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'};
+    layer=L.tileLayer(DIR[pv]||`/tiles/${pv}/{z}/{x}/{y}{r}{q}`,{
       r:retina?'@2x':'',q:opts.bust?'?b=1&v=2':'?v=2',maxZoom:20,maxNativeZoom:19,minZoom:3,
       attribution:sat?'&copy; Esri, Maxar':'&copy; OpenStreetMap &copy; Esri',
       className:'mp-tl mp-tl-'+pv+(style==='dark'&&pv!=='dark'?' mp-inv':''),keepBuffer:2,updateWhenZooming:false
