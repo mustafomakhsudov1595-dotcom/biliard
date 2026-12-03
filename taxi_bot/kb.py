@@ -25,8 +25,9 @@ def location_kb() -> ReplyKeyboardMarkup:
         input_field_placeholder="Yoki manzilni yozing…")
 
 
-def contact_kb() -> ReplyKeyboardMarkup:
-    return ReplyKeyboardMarkup(keyboard=[
-        [KeyboardButton(text="📞 Raqamimni yuborish", request_contact=True)],
-        [KeyboardButton(text=B_CANCEL)]], resize_keyboard=True,
+def contact_kb(first: bool = False) -> ReplyKeyboardMarkup:
+    rows = [[KeyboardButton(text="📞 Raqamimni yuborish", request_contact=True)]]
+    if not first:
+        rows.append([KeyboardButton(text=B_CANCEL)])
+    return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True,
         input_field_placeholder="+998 90 123 45 67")

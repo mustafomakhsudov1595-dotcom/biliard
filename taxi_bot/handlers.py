@@ -21,6 +21,10 @@ class Flow(StatesGroup):
     active = State()
 
 
+class Reg(StatesGroup):
+    phone = State()
+
+
 class AdminDriver(StatesGroup):
     wait = State()
 
@@ -101,7 +105,10 @@ async def show(bot: Bot, chat_id: int, state: FSMContext, d: dict, fresh: bool =
 async def begin(bot: Bot, chat_id: int, state: FSMContext, kind: str):
     old = await state.get_data()
     await safe_delete(bot, chat_id, old.get("card"))
+    saved = db.get_phone(chat_id)
     d = {"kind": kind, "step": "route", "kbmode": old.get("kbmode", "menu")}
+    if saved:
+        d.update(phone=saved, phone_auto=True)
     price = {"seat": f"{config.money(config.SEAT_PRICE)} / kishi", "taxi": f"{config.money(config.TAXI_PRICE)} (butun mashina)",
              "parcel": f"{config.money(min(config.PARCEL_PRICES.values()))} dan"}[kind]
     m = await bot.send_message(chat_id, f"{ui.card_text(d)}\n\n💰 <i>{price}</i>",
@@ -116,29 +123,55 @@ async def finish_to_menu(bot: Bot, chat_id: int, state: FSMContext, text: str):
     await bot.send_message(chat_id, text, reply_markup=kb.main_menu())
 
 
-def advance(d: dict):
+def _move(d: dict, delta: int):
     st = ui.steps_of(d)
-    d["step"] = st[min(st.index(d["step"]) + 1, len(st) - 1)]
+    i = max(0, min(st.index(d["step"]) + delta, len(st) - 1))
+    if st[i] == "phone" and d.get("phone_auto"):  # raqam ro'yxatdan o'tishda olingan
+        i = max(0, min(i + delta, len(st) - 1))
+    d["step"] = st[i]
+
+
+def advance(d: dict):
+    _move(d, 1)
 
 
 def retreat(d: dict):
-    st = ui.steps_of(d)
-    d["step"] = st[max(st.index(d["step"]) - 1, 0)]
+    _move(d, -1)
+
+
+async def ask_phone(bot: Bot, chat_id: int, state: FSMContext, name: str | None = None):
+    await state.set_state(Reg.phone)
+    await bot.send_message(
+        chat_id,
+        (f"Assalomu alaykum, <b>{h(name)}</b>! 👋\n\n" if name else "")
+        + "🚖 <b>Toshkent ⇄ Xorazm</b> xizmatiga xush kelibsiz!\n\n"
+        "Davom etish uchun <b>telefon raqamingizni</b> yuboring.\n"
+        "Operator va haydovchi siz bilan shu raqam orqali bog'lanadi 👇",
+        reply_markup=kb.contact_kb(first=True))
+
+
+@router.message(Reg.phone, F.contact | F.text)
+async def reg_phone(m: Message, state: FSMContext, bot: Bot):
+    if m.contact and m.contact.user_id not in (None, m.from_user.id):
+        return await m.answer("⚠️ Iltimos, <b>o'zingizning</b> raqamingizni yuboring.")
+    if m.text and m.text.startswith("/"):
+        return await m.answer("📞 Avval telefon raqamingizni yuboring 👇")
+    p = norm_phone(m.contact.phone_number if m.contact else m.text)
+    if not p:
+        return await m.answer("⚠️ Raqam noto'g'ri. Pastdagi tugmani bosing yoki yozing: <code>+998901234567</code>")
+    db.upsert_user(m.from_user.id, m.from_user.full_name, m.from_user.username)
+    db.set_phone(m.from_user.id, p)
+    await state.clear()
+    await m.answer(f"✅ Rahmat! Raqamingiz saqlandi: <b>{h(p)}</b>", reply_markup=kb.main_menu())
+    await send_welcome(m)
 
 
 # ───────── start / menyu ─────────
-@router.message(CommandStart())
-async def start(m: Message, state: FSMContext, bot: Bot):
-    db.upsert_user(m.from_user.id, m.from_user.full_name, m.from_user.username)
-    old = await state.get_data()
-    await safe_delete(bot, m.chat.id, old.get("card"))
-    await state.clear()
+async def send_welcome(m: Message):
     await m.answer(
-        f"Assalomu alaykum, <b>{ui.h(m.from_user.first_name)}</b>! 👋\n\n"
         "🚖 <b>Toshkent ⇄ Xorazm</b>\nqulay, xavfsiz va tez yo'l xizmati\n\n"
         "✔️ Joy bron qilish\n✔️ Butun taxi buyurtma\n✔️ Jo'natma yetkazish\n"
-        "✔️ Operator 24/7 aloqada",
-        reply_markup=kb.main_menu())
+        "✔️ Operator 24/7 aloqada", reply_markup=kb.main_menu())
     b = InlineKeyboardBuilder()
     b.button(text="🪑 Joy bron qilish", callback_data="go:seat")
     b.button(text="🚖 Butun taxi", callback_data="go:taxi")
@@ -147,9 +180,24 @@ async def start(m: Message, state: FSMContext, bot: Bot):
     await m.answer("👇 <b>Boshlash uchun tanlang:</b>", reply_markup=b.as_markup())
 
 
+@router.message(CommandStart())
+async def start(m: Message, state: FSMContext, bot: Bot):
+    db.upsert_user(m.from_user.id, m.from_user.full_name, m.from_user.username)
+    old = await state.get_data()
+    await safe_delete(bot, m.chat.id, old.get("card"))
+    await state.clear()
+    if not db.get_phone(m.from_user.id):
+        return await ask_phone(bot, m.chat.id, state, m.from_user.first_name)
+    await m.answer(f"Assalomu alaykum, <b>{h(m.from_user.first_name)}</b>! 👋")
+    await send_welcome(m)
+
+
 @router.callback_query(F.data.startswith("go:"))
 async def go(c: CallbackQuery, state: FSMContext, bot: Bot):
     db.upsert_user(c.from_user.id, c.from_user.full_name, c.from_user.username)
+    if not db.get_phone(c.from_user.id):
+        await c.answer()
+        return await ask_phone(bot, c.message.chat.id, state, c.from_user.first_name)
     await begin(bot, c.message.chat.id, state, c.data[3:])
     await c.answer()
 
@@ -172,6 +220,8 @@ async def cancel_text(m: Message, state: FSMContext, bot: Bot):
 @router.message(F.text.in_({kb.B_SEAT, kb.B_TAXI, kb.B_PARCEL}))
 async def menu_start(m: Message, state: FSMContext, bot: Bot):
     db.upsert_user(m.from_user.id, m.from_user.full_name, m.from_user.username)
+    if not db.get_phone(m.from_user.id):
+        return await ask_phone(bot, m.chat.id, state, m.from_user.first_name)
     kind = {kb.B_SEAT: "seat", kb.B_TAXI: "taxi", kb.B_PARCEL: "parcel"}[m.text]
     await begin(bot, m.chat.id, state, kind)
 
