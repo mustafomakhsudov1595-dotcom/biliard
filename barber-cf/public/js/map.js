@@ -35,12 +35,17 @@ Object.assign(RU,{
   "TOP barberlar hozircha yo'q":"ТОП-барберов пока нет","Hozir ochiq barberlar yo'q":"Сейчас нет открытых барберов",
   "Xarita yuklanmadi":"Карта не загрузилась","Barberlar ro'yxat ko'rinishida":"Барберы списком",
   "Barberlar":"Барберы","Hozircha barber topilmadi":"Барберы пока не найдены","Boshqa filtrni tanlang yoki qidiruvni tozalang.":"Выберите другой фильтр или очистите поиск.",
-  "Yengil, tez":"Лёгкая, быстрая","Barber joylashuvi":"Местоположение барбера"
+  "Yengil, tez":"Лёгкая, быстрая","Barber joylashuvi":"Местоположение барбера",
+  "Sun'iy yo'ldosh yuklanmadi":"Спутник не загрузился","Ko'cha xaritasiga o'tdik.":"Переключились на карту улиц.",
+  "Xarita uslubi yuklanmadi":"Стиль карты не загрузился","Zaxira xarita yoqildi.":"Включена резервная карта."
 });
 
 const MP={
   ST:{voyager:1,dark:1,sat:1,vector:1},
-  CHAIN:{voyager:['voyager','osm'],dark:['dark','osm'],osm:['osm','voyager'],sat:['sat']},
+  // Qatlam zanjiri: birinchisi ishlamasa butun qatlam keyingisiga almashadi (Worker ichida esa har bir plitka uchun alohida provayder zanjiri bor).
+  // dark -> osm: yorug' OSM plitkasi CSS inversiya (mp-inv) bilan qorong'ilashtiriladi; sat -> voyager: sun'iy yo'ldosh umuman ishlamasa ko'cha xaritasi.
+  CHAIN:{voyager:['voyager','osm'],dark:['dark','osm'],osm:['osm','voyager'],sat:['sat','voyager']},
+  RETINA:{voyager:1,dark:1},   // faqat CARTO plitkalari @2x beradi (Worker `.../y@2x` ni qo'llaydi)
   STYLES:[['voyager',"Ko'cha",'map'],['dark',"Qorong'i",'moon'],['sat',"Sun'iy yo'ldosh",'globe'],['vector','Vektor','mp-roads']],
   DEF:[41.3111,69.2797],
   rm:(()=>{try{return matchMedia('(prefers-reduced-motion:reduce)').matches}catch(e){return false}})(),
@@ -58,9 +63,13 @@ const MP={
   norm:s=>String(s==null?'':s).toLowerCase().replace(/[ʻʼ`´‘’]/g,"'"),
   inRegion:l=>l&&l.lat>=34&&l.lat<=48&&l.lng>=52&&l.lng<=78,
   r5:x=>+x.toFixed(5),
-  locate:()=>new Promise(res=>{
+  // Geolokatsiya: brauzer javob bermasa ham 10s dan keyin null (FAB "band" bo'lib qolmasin); kech kelgan natija `late` ga beriladi
+  locate:late=>new Promise(res=>{
     if(!navigator.geolocation)return res(null);
-    navigator.geolocation.getCurrentPosition(p=>res({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy}),()=>res(null),{timeout:8000,maximumAge:60000});
+    let done=false,gone=false;const pos=p=>({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy});
+    const t=setTimeout(()=>{if(!done){done=true;gone=true;res(null)}},10000);
+    try{navigator.geolocation.getCurrentPosition(p=>{if(gone){late&&late(pos(p));return}if(done)return;done=true;clearTimeout(t);res(pos(p))},()=>{if(done)return;done=true;clearTimeout(t);res(null)},{timeout:8000,maximumAge:60000})}
+    catch(e){if(!done){done=true;clearTimeout(t);res(null)}}
   }),
   dirUrl:b=>`https://www.google.com/maps/dir/?api=1&destination=${b.lat},${b.lng}`,
   /* Pin HTML (Leafletsiz ham ishlatiladi): foto + oltin halqa, TOP — yorqin + toj, yopiq — kulrang */
@@ -74,7 +83,7 @@ const MP={
 /* =====================================================================
    1-QATLAM: RASTER PLITKALAR (+ provayder zaxirasi + muvaffaqiyatsizlik aniqlash)
    addTiles(map,style[,opts]) -> {layer,style,loaded,stop()}
-   opts: {onok(provider), onfail(reason), onswitch(provider), timeout}
+   opts: {onok(provider), onfail(reason), onswitch(provider), timeout, bust}  (bust: "Qayta urinish" — Worker'ning manfiy keshini chetlab o'tadi)
    ===================================================================== */
 function addTiles(map,style,opts){
   opts=opts||{};
@@ -84,20 +93,22 @@ function addTiles(map,style,opts){
   const ctl={style,loaded:0,failed:false,get layer(){return layer},get provider(){return chain[i]},stop};
   function stop(){dead=true;clearTimeout(timer);map.off('unload',stop);if(layer){try{map.removeLayer(layer)}catch(e){}layer=null}}
   function mk(){
-    const pv=chain[i],sat=pv==='sat',retina=!!(L.Browser&&L.Browser.retina)&&!sat;
-    layer=L.tileLayer(`/tiles/${pv}/{z}/{x}/{y}`,{
-      maxZoom:20,maxNativeZoom:retina?18:19,detectRetina:retina,
-      attribution:sat?'&copy; Esri':'&copy; OpenStreetMap &copy; CARTO',className:'mp-tl mp-tl-'+pv,keepBuffer:2
+    const pv=chain[i],sat=pv==='sat',retina=!!MP.RETINA[pv]&&!!(L.Browser&&L.Browser.retina);
+    // {r} -> '@2x' (CARTO retina: 1 so'rov = 512px rasm, 256 CSS px'da o'tkir); boshqa provayderlarda r='' (detectRetina ishlatilmaydi: plitkalar soni 4x oshmasin)
+    layer=L.tileLayer(`/tiles/${pv}/{z}/{x}/{y}{r}{q}`,{
+      r:retina?'@2x':'',q:opts.bust?'?b=1':'',maxZoom:20,maxNativeZoom:19,minZoom:3,
+      attribution:sat?'&copy; Esri, Maxar':'&copy; OpenStreetMap &copy; CARTO',
+      className:'mp-tl mp-tl-'+pv+(style==='dark'&&pv!=='dark'?' mp-inv':''),keepBuffer:2,updateWhenZooming:false
     }).addTo(map);
     // Diqqat: errorTileUrl qo'ymaymiz — Leaflet 1.9 emptyImageUrl bilan almashtirilgan plitkalar uchun tileerror BERMAYDI
     layer.on('tileload',()=>{loaded++;ctl.loaded=loaded;bad=0;clearTimeout(timer);if(!done&&!dead){done=true;opts.onok&&opts.onok(pv)}});
     layer.on('tileerror',()=>{if(!loaded&&++bad>=3)next('error')});
     clearTimeout(timer);
-    timer=setTimeout(()=>{if(!loaded)next('timeout')},i?3500:(opts.timeout||5000));
+    timer=setTimeout(()=>{if(!loaded)next('timeout')},i?4500:(opts.timeout||7000));
   }
   function next(reason){
     clearTimeout(timer);if(dead||done)return;
-    if(i<chain.length-1){try{map.removeLayer(layer)}catch(e){}i++;bad=0;mk();opts.onswitch&&opts.onswitch(chain[i])}
+    if(i<chain.length-1){try{map.removeLayer(layer)}catch(e){}i++;bad=0;mk();opts.onswitch&&opts.onswitch(chain[i],reason)}
     else{try{map.removeLayer(layer)}catch(e){}layer=null;ctl.failed=true;opts.onfail&&opts.onfail(reason)}
   }
   mk();
@@ -113,21 +124,25 @@ MP.makeVec=function(map,o){
   o=o||{};
   const ORDER=['path','service','residential','tertiary','secondary','primary','trunk','motorway'];
   const W={motorway:6.6,trunk:6.2,primary:5.6,secondary:4.5,tertiary:3.6,residential:2.7,service:1.6,path:1.15};
-  const COL={motorway:['#ffb02e','#2c1c05'],trunk:['#ffbd4a','#2c1f07'],primary:['#f6c453','#292008'],secondary:['#ebe3cb','#201f19'],
-             tertiary:['#b3b2c6','#15161f'],residential:['#6d7189','#0d0e16'],service:['#4f546b','#0c0d14'],path:['#6c8a70','#0c0d14']};
+  // [to'ldirish, qirra (casing)] — qorong'i asosda oltin iyerarxiya: magistral to'q sariq -> primary oltin -> secondary iliq oq -> mayda ko'chalar kul-binafsha
+  const COL={motorway:['#ffae2b','#3a2406'],trunk:['#ffbe4a','#3a2808'],primary:['#f6c453','#33270a'],secondary:['#e9ddc0','#26241c'],
+             tertiary:['#aeadc2','#171822'],residential:['#5d6179','#10111a'],service:['#40445a','#0d0e15'],path:['#5f7d66','#0d0e15']};
   const LBL={motorway:12,trunk:12,primary:13,secondary:14,tertiary:15,residential:17};
+  // Bo'lak (cell) o'lchami serverdagi tier bilan MOS bo'lishi shart: server CPU'si (Workers bepul reja: 10ms) uchun katta zoomda bo'laklar kichik.
+  // band 0: z<=12 (0.12°, faqat magistral..primary) | band 1: z13-14 (0.04°, +secondary/tertiary) | band 2: z15-16 (0.01°, +residential/service) | band 3: z>=17 (0.01°, +yo'lak)
   const BAND_Z=[12,14,16,17],MINZ=o.minZoom||11;
   const band=z=>z<=12?0:z<=14?1:z<=16?2:3;
-  const cellOf=z=>z<=13?.12:z===14?.08:z===15?.04:z===16?.02:.01;
+  const CELL=[.12,.04,.01,.01];
+  const cellOf=z=>CELL[band(z)];
   const ATTR='&copy; OpenStreetMap';
   [['mpBg',210],['mpCas',220],['mpFil',230],['mpLbl',450]].forEach(([n,zi])=>{if(!map.getPane(n)){const p=map.createPane(n);p.style.zIndex=zi;p.style.pointerEvents='none'}});
   const pad=o.mini?.12:.3;
   const R={bg:L.canvas({pane:'mpBg',padding:pad}),cas:L.canvas({pane:'mpCas',padding:pad}),fil:L.canvas({pane:'mpFil',padding:pad})};
   const st={on:false,dead:false,pend:new Map(),fail:new Map(),queue:[],active:0,group:null,layers:[],named:[],lg:L.layerGroup(),timer:0,rb:0,errs:0,retry:0,rt:0};
   st.lg.addTo(map);
-  const scale=z=>Math.pow(2,(z-14)*.56);
+  const scale=z=>Math.pow(2,(z-14)*.46);
   const wOf=(c,z)=>Math.max(c==='path'?.9:1.2,W[c]*scale(z));
-  const casW=(c,z)=>wOf(c,z)+(z<14?1.2:2.2);
+  const casW=(c,z)=>wOf(c,z)+(z<14?1.2:2);
 
   function cellsFor(){
     const z=map.getZoom(),c=cellOf(z),b=map.getBounds().pad(o.mini?.04:.1),bd=band(z);
@@ -136,11 +151,11 @@ MP.makeVec=function(map,o){
       const s=MP.r5(i*c),w=MP.r5(j*c),n=MP.r5((i+1)*c),e=MP.r5((j+1)*c);
       out.push({key:`${bd}:${c}:${i}:${j}`,band:bd,b:[s,w,n,e],d:Math.hypot((s+n)/2-ctr.lat,((w+e)/2-ctr.lng)*.75)});
     }
-    out.sort((a,b)=>a.d-b.d);return out.slice(0,12);
+    out.sort((a,b)=>a.d-b.d);return out.slice(0,16);
   }
   function store(c,j){
     MP.vcache.set(c.key,{j,band:c.band,b:c.b,t:Date.now()});
-    if(MP.vcache.size>60){let ok=null,ot=1e18;MP.vcache.forEach((v,k)=>{if(v.t<ot){ot=v.t;ok=k}});if(ok)MP.vcache.delete(ok)}
+    if(MP.vcache.size>90){let ok=null,ot=1e18;MP.vcache.forEach((v,k)=>{if(v.t<ot){ot=v.t;ok=k}});if(ok)MP.vcache.delete(ok)}
   }
   function abortAll(){st.pend.forEach(ac=>{try{ac.abort()}catch(e){}});st.pend.clear();st.queue=[]}
   function pump(){while(st.active<3&&st.queue.length&&!st.dead)run(st.queue.shift())}
@@ -152,12 +167,13 @@ MP.makeVec=function(map,o){
       .catch(err=>{
         if(err&&err.name==='AbortError')return;
         st.fail.set(c.key,Date.now());st.errs++;
-        if(st.errs>=2&&!haveAny()){o.onerror&&o.onerror(err);if(st.retry<3&&!st.rt){st.retry++;st.rt=setTimeout(()=>{st.rt=0;st.fail.clear();refresh()},12000)}}
+        // xato davom etsa: bildirishnoma + faqat 2 marta (15s, 40s) kamsitilgan (markazga eng yaqin 4 bo'lak) qayta urinish; so'ng foydalanuvchi harakatigacha jim
+        if(st.errs>=2&&!haveAny()){o.onerror&&o.onerror(err);if(st.retry<2&&!st.rt){const w=st.retry?25000:15000;st.retry++;st.rt=setTimeout(()=>{st.rt=0;st.fail.clear();refresh()},w)}}
       })
       .finally(()=>{st.pend.delete(c.key);st.active--;if(!st.dead){pump();soon()}});
   }
   function haveAny(){const vb=map.getBounds();let r=false;MP.vcache.forEach(c=>{if(L.latLngBounds([c.b[0],c.b[1]],[c.b[2],c.b[3]]).intersects(vb))r=true});return r}
-  function soon(){clearTimeout(st.rb);st.rb=setTimeout(rebuild,50)}
+  function soon(){clearTimeout(st.rb);st.rb=setTimeout(rebuild,o.mini?30:110)}
 
   function refresh(){
     if(!st.on||st.dead)return;
@@ -167,7 +183,8 @@ MP.makeVec=function(map,o){
     const cells=cellsFor(),need=new Set(cells.map(c=>c.key));
     st.pend.forEach((ac,k)=>{if(!need.has(k)){try{ac.abort()}catch(e){}st.pend.delete(k)}});
     const now=Date.now();
-    st.queue=cells.filter(c=>!MP.vcache.has(c.key)&&!st.pend.has(c.key)&&!(st.fail.get(c.key)>now-15000));
+    st.queue=cells.filter(c=>!MP.vcache.has(c.key)&&!st.pend.has(c.key)&&!(st.fail.get(c.key)>now-20000));
+    if(st.errs>=2&&!haveAny())st.queue=st.queue.slice(0,4);   // xato rejimi: so'rovlar bo'roni bo'lmasin
     pump();rebuild();
   }
 
@@ -391,7 +408,7 @@ async function MapView(){
   app.firstChild.style.animation='none';
 
   const root=$('#mp'),mq=$('#mq'),rm=MP.rm;
-  let rows=[],selId=null,filt='all',qv='',mode='tiles',cur=MP.pref(),auto=false,tiles=null,vec=null,notes=null,dead=false,first=true,moved=false,me=null,acc=null,tcheck=0,mkTimer=0,qTimer=0;
+  let rows=[],selId=null,filt='all',qv='',mode='tiles',cur=MP.pref(),auto=false,tiles=null,vec=null,notes=null,dead=false,first=true,moved=false,me=null,acc=null,tcheck=0,mkTimer=0,qTimer=0,recT=0,rzT=0;
   const markers=new Map();
   const L0=MP.last&&Date.now()-MP.last.t<15*60e3?MP.last:null;
   if(L0){selId=L0.sel;filt=L0.filt||'all';qv=L0.q||''}
@@ -402,18 +419,24 @@ async function MapView(){
   const layer=L.layerGroup().addTo(m);
   const ready=()=>{const s=$('#mshim');if(s)s.classList.add('off')};
   const hardReady=setTimeout(ready,7000);
-  setTimeout(()=>{if(!dead)m.invalidateSize()},350);
+  /* Konteyner o'lchami o'zgarsa (Telegram viewport kengayishi, klaviatura, burilish) Leaflet o'lchamni yangilashi shart — aks holda plitkalar umuman yuklanmaydi
+     (o'lcham 0 bo'lib qolsa faqat pinlar ko'rinadi). Shuning uchun ResizeObserver + Telegram viewportChanged + bir necha kechiktirilgan tekshiruv. */
+  const fit=()=>{clearTimeout(rzT);rzT=setTimeout(()=>{if(!dead){try{m.invalidateSize({animate:false,pan:false})}catch(e){}}},60)};
+  let ro=null;try{if(window.ResizeObserver){ro=new ResizeObserver(fit);ro.observe($('#map'))}}catch(e){}
+  try{tg&&tg.onEvent&&tg.onEvent('viewportChanged',fit)}catch(e){}
+  [120,350,900,2000].forEach(t=>setTimeout(()=>{if(!dead){const sz=m.getSize();const el=$('#map');if(el&&(sz.x!==el.clientWidth||sz.y!==el.clientHeight))fit()}},t));
 
   /* ---------- xabarnoma (yumshoq, ikonkali) ---------- */
-  let noteKind=null,noteT=0;
+  let noteKind=null,noteT=0,noteTtl=0;
   const note=(o)=>{
     const n=$('#mnote');if(!n||dead)return;noteKind=o.k;
     n.className='mp-note '+(o.cls||'');n.hidden=false;clearTimeout(noteT);
     n.innerHTML=`<div class="mp-note-i" data-n="tgl">${icon(o.icon||'info',20)}</div><div class="mp-note-b"><b data-n="tgl">${o.title}</b><p>${o.text||''}</p>${o.diag||''}${o.retry?`<div class="mp-note-a"><button type="button" class="btn sm" data-n="retry">${icon('refresh',16)}<span>Qayta urinish</span></button></div>`:''}</div><button type="button" class="mp-note-x" data-n="x" aria-label="Yopish">${icon('x',16)}</button>`;
     void n.offsetWidth;n.classList.add('in');
     if(o.min)noteT=setTimeout(()=>{const x=$('#mnote');if(x&&noteKind===o.k)x.classList.add('min')},o.min);
+    if(o.ttl){clearTimeout(noteTtl);noteTtl=setTimeout(()=>noteOff(o.k),o.ttl)}
   };
-  const noteOff=k=>{const n=$('#mnote');if(!n)return;if(k&&noteKind!==k)return;clearTimeout(noteT);n.hidden=true;n.innerHTML='';noteKind=null};
+  const noteOff=k=>{const n=$('#mnote');if(!n)return;if(k&&noteKind!==k)return;clearTimeout(noteT);clearTimeout(noteTtl);n.hidden=true;n.innerHTML='';noteKind=null};
   $('#mnote').onclick=e=>{
     const b=e.target.closest('[data-n]');if(!b)return;haptic();
     if(b.dataset.n==='tgl'){$('#mnote').classList.toggle('min');return}
@@ -425,7 +448,7 @@ async function MapView(){
     const items=[['voyager',"Ko'cha"],['dark',"Qorong'i"],['sat',"Yo'ldosh"],['overpass',"Yo'llar"]];
     const dots=items.filter(([k])=>r[k]).map(([k,l])=>{const x=r[k];return `<span class="mp-dg ${x.ok?'ok':'bad'}"><i></i><span>${l}</span></span>`}).join('');
     const sel=r[style==='osm'?'osm':style];
-    const tilesOk=['voyager','dark','osm','sat'].filter(k=>r[k]).every(k=>r[k].ok);
+    const tilesOk=items.slice(0,3).filter(([k])=>r[k]).every(([k])=>r[k].ok);   // faqat ko'rsatilgan manbalar bo'yicha (nuqtalar va matn mos bo'lsin)
     const why=sel&&!sel.ok?'Plitka serveri javob bermadi.':tilesOk?"Server plitkalarni beryapti, muammo tarmog'ingizda bo'lishi mumkin.":'Plitka manbalari vaqtincha javob bermayapti.';
     return `<p class="mp-why">${why}</p><div class="mp-dg-row">${dots}</div>`;
   };
@@ -439,7 +462,9 @@ async function MapView(){
   const paintStyle=()=>{
     root.querySelectorAll('.mp-st').forEach(b=>{const on=b.dataset.st===(mode==='vector'?'vector':cur);b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
     const v=root.querySelector('.mp-st[data-st="vector"] small');if(v)v.innerHTML=auto&&mode==='vector'?'<span>avto</span>':'<span>Yengil, tez</span>';
-    $('#map').classList.toggle('mp-sat',cur==='sat'&&mode==='tiles');
+    const prov=tiles?tiles.provider:cur,satOn=mode==='tiles'&&cur==='sat'&&prov==='sat';
+    $('#map').classList.toggle('mp-sat',satOn);
+    root.classList.toggle('lt',mode==='tiles'&&cur!=='dark'&&!satOn);   // yorug' xarita: skrimlar yengilroq
   };
   const vecEnsure=()=>{
     if(!vec)vec=MP.makeVec(m,{
@@ -450,8 +475,9 @@ async function MapView(){
     return vec;
   };
   function useStyle(st,o){
-    o=o||{};
+    o=o||{};noteOff('sw');   // "zaxira xarita yoqildi" xabari faqat o'z qatlami uchun (o'zi 6s da o'chadi)
     if(tiles){tiles.stop();tiles=null}
+    clearTimeout(recT);recT=0;
     if(o.persist)MP.save(st);
     if(st==='vector'){
       mode='vector';auto=!!o.auto;if(!o.auto)cur=st==='vector'?cur:st;
@@ -460,22 +486,43 @@ async function MapView(){
       mode='tiles';auto=false;cur=st;if(vec)vec.stop();
       $('#map').classList.remove('mp-tok');
       tiles=addTiles(m,st,{
-        onok(){ready();$('#map').classList.add('mp-tok');if(noteKind==='tiles'||noteKind==='roads')noteOff()},
+        bust:!!o.bust,
+        onok(){ready();$('#map').classList.add('mp-tok');if(noteKind==='tiles'||noteKind==='roads')noteOff();paintStyle()},
+        onswitch(pv){
+          // butun qatlam zaxira provayderga o'tdi (masalan sun'iy yo'ldosh -> ko'cha): foydalanuvchiga yumshoq xabar
+          paintStyle();
+          note({k:'sw',icon:'info',title:st==='sat'?"Sun'iy yo'ldosh yuklanmadi":"Xarita uslubi yuklanmadi",text:st==='sat'?"Ko'cha xaritasiga o'tdik.":"Zaxira xarita yoqildi.",ttl:6000});
+        },
         onfail(why){
           mode='vector';auto=true;paintStyle();vecEnsure().start();setTimeout(ready,900);
           note({k:'tiles',icon:'mp-cloud-off',title:"Xarita fonini yuklab bo'lmadi",text:"Yengil vektor xaritaga o'tdik. Yo'llar va barberlar baribir ko'rinadi.",retry:true,min:7000});
-          runDiag(st);
+          runDiag(st);recover(st,0);
         }
       });
     }
     paintStyle();
   }
-  function retryTiles(){haptic();const p=MP.pref();useStyle(p==='vector'?'voyager':p)}
+  /* Avto-vektor rejimida: tarmoq tiklanganini jimgina tekshiramiz (20s, 55s, 2 daqiqadan keyin) va rasterga qaytamiz */
+  function recover(st,k){
+    const waits=[20000,55000,120000];if(k>=waits.length)return;
+    clearTimeout(recT);
+    recT=setTimeout(()=>{
+      if(dead||!auto||mode!=='vector')return;
+      const c=m.getCenter(),z=Math.max(6,Math.min(16,Math.round(m.getZoom()))),n=Math.pow(2,z);
+      const x=Math.floor((c.lng+180)/360*n)+k,la=c.lat*Math.PI/180,y=Math.floor((1-Math.log(Math.tan(la)+1/Math.cos(la))/Math.PI)/2*n);
+      const im=new Image();let fin=false;
+      const to=setTimeout(()=>{if(!fin){fin=true;recover(st,k+1)}},6000);
+      im.onload=()=>{if(fin)return;fin=true;clearTimeout(to);if(!dead&&auto&&mode==='vector'){noteOff('tiles');useStyle(st)}};
+      im.onerror=()=>{if(fin)return;fin=true;clearTimeout(to);recover(st,k+1)};
+      im.src=`/tiles/${st==='sat'?'voyager':st}/${z}/${x}/${y}?p=${Date.now()%1e6}`;
+    },waits[k]);
+  }
+  function retryTiles(){haptic();const p=MP.pref();useStyle(p==='vector'?'voyager':p,{bust:true})}
 
   /* ---------- pinlar ---------- */
   const vis=()=>{
     const q=MP.norm(qv.trim());
-    return rows.filter(b=>(filt==='all'||(filt==='open'&&b.open_now)||(filt==='top'&&b.promoted))&&(!q||MP.norm([b.name,b.shop,b.address].join(' ')).includes(q)));
+    return rows.filter(b=>b.lat!=null&&b.lng!=null&&(filt==='all'||(filt==='open'&&b.open_now)||(filt==='top'&&b.promoted))&&(!q||MP.norm([b.name,b.shop,b.address].join(' ')).includes(q)));
   };
   const paintCount=n=>{const e=$('#mcn');if(e)e.textContent=n};
   function sync(){
@@ -595,7 +642,7 @@ async function MapView(){
   }
   const locate=async fly=>{
     const f=$('#loc');if(f)f.classList.add('busy');
-    const l=await MP.locate();if(f)f.classList.remove('busy');if(dead)return;
+    const l=await MP.locate(p=>{if(dead)return;S.loc={lat:p.lat,lng:p.lng};setMe(p);const g=$('#loc');if(g)g.classList.add('on')});if(f)f.classList.remove('busy');if(dead)return;
     if(!l){if(fly)toast('Joylashuvga ruxsat bering (Telegram → sozlamalar)');return}
     S.loc={lat:l.lat,lng:l.lng};if(f)f.classList.add('on');setMe(l);
     if(fly){if(MP.inRegion(l))m.flyTo([l.lat,l.lng],Math.max(m.getZoom(),15),{duration:rm?0:.8,animate:!rm});else toast('Joylashuvingiz xizmat hududidan tashqarida')}
@@ -678,7 +725,7 @@ async function MapView(){
   function saveLast(){if(dead)return;const c=m.getCenter();MP.last={c:[c.lat,c.lng],z:m.getZoom(),sel:selId,filt,q:qv,t:Date.now()}}
   m.on('moveend',saveLast);
   const onRs=()=>lift();window.addEventListener('resize',onRs);
-  m.on('unload',()=>{dead=true;window.removeEventListener('resize',onRs);clearTimeout(hardReady);clearTimeout(mkTimer);clearTimeout(qTimer);if(tiles)tiles.stop();if(vec)vec.stop()});
+  m.on('unload',()=>{dead=true;window.removeEventListener('resize',onRs);clearTimeout(hardReady);clearTimeout(mkTimer);clearTimeout(qTimer);clearTimeout(recT);clearTimeout(rzT);clearTimeout(noteT);clearTimeout(noteTtl);if(ro)ro.disconnect();try{tg&&tg.offEvent&&tg.offEvent('viewportChanged',fit)}catch(e){}if(tiles)tiles.stop();if(vec)vec.stop()});
 
   /* ---------- ishga tushirish ---------- */
   if(qv){mq.value=qv;$('#mclr').hidden=false}

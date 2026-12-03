@@ -26,7 +26,9 @@ body:has(.mp) #app{min-height:0;padding-bottom:0}
     linear-gradient(rgba(255,255,255,.045) 1px,transparent 1px) 0 0/46px 46px,
     linear-gradient(90deg,rgba(255,255,255,.045) 1px,transparent 1px) 0 0/46px 46px}
 .mp-base.mp-hasroads:before,.mp-base.mp-tok:before{opacity:0}
-.mp-base.mp-hasroads{background:radial-gradient(120% 90% at 50% 20%,#0f1220 0%,#090b12 70%)}
+.mp-base.mp-hasroads{background:radial-gradient(120% 90% at 50% 18%,#181924 0%,#10111a 62%,#0b0c13 100%)}
+/* dark -> OSM zaxirasi: yorug' plitkani CSS bilan qorong'ilashtiramiz (ilova faqat qorong'i mavzuda) */
+.mp-inv{filter:invert(1) hue-rotate(180deg) saturate(.55) brightness(.92) contrast(.9)}
 .mp-base .leaflet-tile-pane{transition:opacity .5s}
 .mp-base.mp-vec .leaflet-tile-pane{opacity:0}
 .mp-tl{transition:opacity .35s}
@@ -46,6 +48,9 @@ body:has(.mp) #app{min-height:0;padding-bottom:0}
 .mp-scrim{position:absolute;left:0;right:0;z-index:3;pointer-events:none}
 .mp-scrim.t{top:0;height:calc(168px + var(--st));background:linear-gradient(180deg,rgba(7,7,11,.66),rgba(7,7,11,.3) 58%,transparent)}
 .mp-scrim.b{bottom:0;height:210px;background:linear-gradient(0deg,rgba(7,7,11,.74),rgba(7,7,11,.32) 55%,transparent)}
+/* yorug' (ko'cha) xaritada skrimlar yengilroq: qora "dog'" bo'lib ko'rinmasin; shisha panellar o'z soyasi bilan ajraladi */
+.mp.lt .mp-scrim.t{background:linear-gradient(180deg,rgba(7,7,11,.2),rgba(7,7,11,.06) 62%,transparent)}
+.mp.lt .mp-scrim.b{background:linear-gradient(0deg,rgba(7,7,11,.3),rgba(7,7,11,.09) 55%,transparent)}
 
 /* ---------- Yuqori panel: qidiruv + uslub + filtr ---------- */
 .mp-top{position:absolute;left:12px;right:12px;top:calc(var(--st) + 10px);z-index:6;display:flex;flex-direction:column;gap:10px;pointer-events:none}
@@ -96,6 +101,10 @@ body:has(.mp) #app{min-height:0;padding-bottom:0}
 .mp-veil{position:absolute;inset:0;z-index:5;background:rgba(5,5,9,.34);animation:fade .25s both}
 .mp-veil[hidden]{display:none}
 .mp.pn .mp-veil{z-index:9}.mp.pn .mp-top{z-index:10}
+/* uslub paneli ochiq: filtr chiplari panel ostida 'arvoh' bo'lib ko'rinmasin (filter: animatsiyaning opacity'iga bog'liq emas) */
+.mp-chips{transition:filter .16s}
+.mp.pn .mp-chips{filter:opacity(0)}.mp.pn .mp-chips>*{pointer-events:none}
+.mp-top:has(.mp-sugg:not([hidden])) .mp-chips{filter:opacity(0)}   /* qidiruv takliflari ochiq bo'lganda ham (:has qo'llanmasa — oddiy holat) */
 .mp-panel{position:absolute;right:0;top:calc(100% + 10px);width:min(318px,calc(100vw - 24px));z-index:9;padding:14px;border-radius:26px;background:linear-gradient(160deg,rgba(38,37,53,.985),rgba(14,14,22,.99));border:1px solid var(--stroke2);backdrop-filter:blur(30px) saturate(190%);-webkit-backdrop-filter:blur(30px) saturate(190%);box-shadow:0 26px 60px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.12);transform-origin:90% 0}
 .mp-panel[hidden]{display:none}
 .mp-panel.in{animation:mp-pop .5s var(--spring) both}

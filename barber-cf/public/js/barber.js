@@ -8,7 +8,6 @@ Object.assign(ICONS,{
  'bb-copy':'<rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/>',
  'bb-userx':'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m17 8 5 5M22 8l-5 5"/>',
  'bb-checkcircle':'<circle cx="12" cy="12" r="10"/><path d="m8 12.5 2.8 2.8L16 9.5"/>',
- 'bb-quote':'<path d="M3 21c3 0 7-1 7-8V5c0-1.25-.76-2-2-2H4c-1.25 0-2 .75-2 2v6c0 1.25.75 2 2 2h4M15 21c3 0 7-1 7-8V5c0-1.25-.76-2-2-2h-4c-1.25 0-2 .75-2 2v6c0 1.25.75 2 2 2h4"/>',
  'bb-eye':'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
  'bb-eyeoff':'<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-10-8-10-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24M1 1l22 22"/>',
  'bb-calx':'<rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18M9.5 14l5 5M14.5 14l-5 5"/>',
@@ -67,7 +66,12 @@ Object.assign(RU,{
  "Tasdiqlandi":'Подтверждено',"Rad etildi":'Отклонено',"Bajarildi deb belgilandi":'Отмечено как выполненное',"Kelmadi deb belgilandi":'Отмечено: не пришёл',
  "Sana, vaqt va xizmatni tanlang":'Выберите дату, время и услугу',"Ish vaqti:":'Рабочее время:',
  "Ro'yxatdan o'tish uchun ma'lumotlarni to'ldiring":'Заполните данные для регистрации',"Mijozlar sizni shu ma'lumotlar bo'yicha topadi":'Клиенты найдут вас по этим данным',
- 'Yuklanmadi':'Не удалось загрузить','Qayta urinish':'Повторить','Yaqinda':'Скоро','Telefon *':'Телефон *','Ism *':'Имя *','Mijoz ismi':'Имя клиента'
+ 'Yuklanmadi':'Не удалось загрузить','Qayta urinish':'Повторить','Yaqinda':'Скоро','Telefon *':'Телефон *','Ism *':'Имя *','Mijoz ismi':'Имя клиента',
+ 'Birinchi tashrif':'Первый визит',"Qo'lda":'Вручную',"Mijozlar fikri va sizning javoblaringiz":'Отзывы клиентов и ваши ответы','Soat':'Час','Tayyor':'Готово',
+ 'Masalan: Jasur Karimov':'Например: Жасур Каримов','Masalan: Gentlemen Barbershop':'Например: Gentlemen Barbershop',"Tajriba, uslub va xizmatlaringiz haqida qisqacha…":'Коротко об опыте, стиле и услугах…',
+ "Birinchi ishingizni qo'shing — mijozlar rasmga qarab tanlaydi":'Добавьте первую работу — клиенты выбирают по фото',"Rasmni tanlash uchun bosing":'Нажмите, чтобы выбрать фото',
+ "Ish vaqtini tanlang":'Выберите время','bron':'запись','javob kutmoqda':'ждут ответа',"Ro'yxat, xarita va reytingda eng tepada — 3 baravar ko'p bron":'Первое место в списке, на карте и в рейтинге — в 3 раза больше записей',
+ 'Profil yashirilgan':'Профиль скрыт',"Galereyani boshqarish uchun avval profilni mijozlarga ko'rinadigan qiling":'Чтобы управлять галереей, сначала сделайте профиль видимым для клиентов','Keyingi bron':'Следующая запись','Hozir':'Сейчас','keyin':'через','soat':'ч',"E'lon yuborish":'Отправить объявление','Havola va QR':'Ссылка и QR',"Masalan: Bugun 16:00 va 17:30 bo'sh, soch + soqol −15%!":'Например: сегодня свободно 16:00 и 17:30, стрижка + борода −15%!','Masalan: Soch olish':'Например: Стрижка',"Pinni suring yoki bosing":'Перетащите метку или нажмите',"Daromad grafigi":'График дохода',"Salonni belgilash uchun xaritaga bosing":'Нажмите на карту, чтобы отметить салон'
 });
 
 const BB={map:null,rows:null,tick:0};
@@ -83,7 +87,9 @@ const BB_CLR={pending:'bb-hourglass',confirmed:'check',done:'bb-checkcircle',can
 const bbRu=()=>typeof LANG!=='undefined'&&LANG==='ru';
 const bbPad=n=>String(n).padStart(2,'0');
 const bbIso=d=>`${d.getFullYear()}-${bbPad(d.getMonth()+1)}-${bbPad(d.getDate())}`;
-const bbToday=()=>bbIso(new Date());
+/* Server vaqti Toshkent (UTC+5): bugun/hozir ham shunga qarab hisoblanadi (qurilma TZ'iga bog'liq emas) */
+const bbNow=()=>new Date(Date.now()+5*3600e3);
+const bbToday=()=>bbNow().toISOString().slice(0,10);
 const bbParse=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
 const bbDmy=s=>s.split('-').reverse().join('.');
 const bbAdd=(s,n)=>{const d=bbParse(s);d.setDate(d.getDate()+n);return bbIso(d)};
@@ -136,7 +142,7 @@ async function BarberDash(seg=S.bseg||'new'){
   if(!S.me||!S.me.barber)return BarberForm(false);
   const b=S.me.barber,si=Math.max(0,BB_SEGS.findIndex(x=>x[0]===seg));
   const state=!b.active?`<span class="bb-chip off">${icon('bb-eyeoff',14)}<span>O'chirilgan</span></span>`:b.open_now?`<span class="bb-chip live"><i class="bb-dot"></i><span>Ochiq</span></span>`:`<span class="bb-chip idle">${icon('moon',14)}<span>Yopiq</span></span>`;
-  const tile=(i,ic,cls,label,sub,fn)=>`<button class="bb-st ${cls} rise" style="--i:${i}" onclick="${fn}"><span class="bb-st-ic">${icon(ic,19)}</span><b class="bb-st-v"><span data-v>–</span><small data-u></small></b><span class="bb-st-l">${label}</span><span class="bb-st-s" data-s>${sub||'&nbsp;'}</span></button>`;
+  const tile=(i,ic,cls,label,sub,fn)=>`<button class="bb-st ${cls} rise" style="--i:${i}" onclick="${fn}"><span class="bb-st-ic">${icon(ic,19)}</span><b class="bb-st-v"><span data-v></span><small data-u></small></b><span class="bb-st-l">${label}</span><span class="bb-st-s" data-s>${sub||'&nbsp;'}</span></button>`;
   setPage(`<div class="bb bb-dash">
   <div class="bb-top">${typeof profSeg==='function'?profSeg('panel'):''}</div>
   <section class="bb-hero rise" style="--i:0"><i class="bb-aura a"></i><i class="bb-aura b"></i><i class="bb-stripes"></i>
@@ -148,7 +154,7 @@ async function BarberDash(seg=S.bseg||'new'){
     <div class="bb-chips">${state}${b.promoted?`<span class="bb-chip top">${icon('crown-fill',13)}<span>TOP</span></span>`:''}${b.reviews_count?`<span class="bb-chip rate">${icon('star-fill',13)}<span>${(+b.rating).toFixed(1)}</span><em>(${b.reviews_count})</em></span>`:''}</div>
   </section>
   <div id="st" class="bb-stats">${tile(1,'calendar-check','t1','Bugun','','bbSeg(\'today\')')}${tile(2,'bb-hourglass','t2','Kutilayotgan','','bbSeg(\'new\')')}${tile(3,'bb-cash','t3','Daromad','','push(()=>StatsP())')}</div>
-  <div id="pr"></div>
+  <div id="nx"></div><div id="pr"></div>
   <div class="bb-seg" id="bs" style="--i:${si}"><i class="bb-seg-i"></i>${BB_SEGS.map(([k,l])=>`<button data-s="${k}" class="${seg===k?'on':''}" onclick="bbSeg('${k}')"><span>${l}</span><em class="bb-cnt" id="c-${k}"></em></button>`).join('')}</div>
   <div id="bl" class="bb-list"><div class="bb-sk"></div><div class="bb-sk"></div></div>
   <h2 class="bb-h2 rise" style="--i:5">${icon('bb-grid',15)}<span>Boshqaruv</span></h2>
@@ -162,6 +168,7 @@ async function BarberDash(seg=S.bseg||'new'){
     bbStats(true);bbList();
   }catch(e){
     if(tk!==BB.tick)return;const el=$('#bl');if(!el)return;
+    document.querySelectorAll('#st [data-v]').forEach(v=>{v.textContent='–'});
     el.innerHTML=bbEmpty('info','Yuklanmadi',esc(e.message),bbRetry('BarberDash()'));
   }
 }
@@ -174,6 +181,20 @@ function bbPromo(p){
     <div class="bb-promo-s">${p.active?`<span>Tugash:</span> <b>${esc(until)}</b>`:"Ro'yxat, xarita va reytingda eng tepada — 3 baravar ko'p bron"}</div></div></div>
     ${p.pending?`<div class="bb-promo-wait">${icon('bb-hourglass',17)}<span>So'rov ko'rib chiqilmoqda</span></div>`:`<button class="bb-promo-btn" onclick="promoSheet()"><span>${p.active?'Muddatni uzaytirish':'Reklama berish'}</span>${icon('arrow-right',18)}</button>`}</div>`;
 }
+/* "Keyingi bron": bugungi eng yaqin faol bron + qancha vaqt qolgani */
+function bbNext(){
+  const el=$('#nx');if(!el||!BB.rows)return;
+  const n=bbNow(),td=bbToday(),cur=n.getUTCHours()*60+n.getUTCMinutes(),tm=t=>{const [h,m]=String(t).split(':').map(Number);return h*60+m};
+  const up=BB.rows.filter(k=>k.date===td&&(k.status==='confirmed'||k.status==='pending')&&tm(k.time)+(+k.minutes||0)>cur).sort((a,b)=>tm(a.time)-tm(b.time))[0];
+  if(!up){if(el.innerHTML){el.innerHTML='';el.dataset.sig=''}return}
+  const d=tm(up.time)-cur,live=d<=0,h=Math.floor(d/60),m=d%60;
+  const sig=[up.id,up.status,h,m,live].join('|');if(el.dataset.sig===sig)return;
+  const first=!el.dataset.sig||el.dataset.id!==String(up.id);el.dataset.sig=sig;el.dataset.id=up.id;
+  const left=live?'':`<span class="bb-in ${bbRu()?'r':''}"><span class="k">keyin</span>${h?`<b>${h}</b><span>soat</span>`:''}${m||!h?`<b>${m}</b><span>daq</span>`:''}</span>`;
+  el.innerHTML=`<button class="bb-nx ${live?'live':''} ${up.status==='pending'?'pend':''} ${first?'rise':''}" style="--i:3" onclick="bbSeg('today')"><span class="bb-nx-ic">${icon(live?'scissors':'clock',21)}</span>
+    <div class="grow"><div class="bb-nx-eb">${live?'Hozir':'Keyingi bron'}</div><div class="bb-nx-n">${esc(up.client_name||'Mijoz')}</div><div class="bb-nx-s">${esc(up.services)}</div></div>
+    <div class="bb-nx-t"><b>${esc(up.time)}</b>${left}</div></button>`;
+}
 function bbStats(anim){
   const el=$('#st');if(!el||!BB.rows)return;
   const td=bbToday(),rows=BB.rows,today=rows.filter(k=>k.date===td&&['pending','confirmed','done'].includes(k.status)).length,pend=rows.filter(k=>k.status==='pending').length,m=bbShort(BB.month.sum);
@@ -184,6 +205,8 @@ function bbStats(anim){
   el.querySelector('.t2').classList.toggle('hot',pend>0);
   const c=(k,n)=>{const e=$('#c-'+k);if(e){e.textContent=n||'';e.classList.toggle('show',!!n)}};
   c('new',pend);c('today',rows.filter(k=>k.date===td&&['pending','confirmed'].includes(k.status)).length);
+  bbNext();
+  if(!BB.nxt)BB.nxt=setInterval(()=>{if(!$('#nx')){clearInterval(BB.nxt);BB.nxt=0;return}bbNext()},20000);
 }
 function bbSeg(k){
   if(!$('#bs'))return BarberDash(k);
@@ -197,15 +220,23 @@ const bbEmptyBy={
   today:()=>bbEmpty('calendar',"Bugunga bronlar yo'q","Telefon orqali yozilgan mijozni qo'lda qo'shing",`<button class="btn sec sm bb-retry" onclick="push(()=>ManualP())">${icon('plus',17)}<span>Qo'lda bron qo'shish</span></button>`),
   all:()=>bbEmpty('calendar',"Hozircha bron yo'q",'Barcha bronlar shu yerda')
 };
+/* Server qo'shgan texnik izohlarni (chegirma, qo'lda) chiroyli belgilarga aylantiradi */
+function bbNote(k){
+  let n=String(k.note||'').trim(),tags='';
+  const m=n.match(/^\[[−\-](\d+)%\s*birinchi tashrif\]\s*/i);
+  if(m){tags+=`<span class="bb-nt disc">${icon('percent',13)}<span>−${m[1]}%</span><em>Birinchi tashrif</em></span>`;n=n.slice(m[0].length).trim()}
+  if(n==="Qo'lda qo'shilgan"){tags+=`<span class="bb-nt man">${icon('edit',13)}<span>Qo'lda</span></span>`;n=''}
+  return{tags,text:n};
+}
 function bbCard(k,i,still){
-  const nm=esc(k.client_name||'Mijoz'),st=k.status,act=st==='pending'||st==='confirmed';
+  const nm=esc(k.client_name||'Mijoz'),st=k.status,act=st==='pending'||st==='confirmed',nt=bbNote(k);
   const acts=st==='pending'?`<button class="bb-btn go" onclick="setSt(${k.id},'confirmed')">${icon('check',19)}<span>Tasdiqlash</span></button><button class="bb-btn no" onclick="bbArm(this,${k.id},'cancelled')">${icon('x',18)}<span>Rad etish</span></button>`
    :st==='confirmed'?`<button class="bb-btn go" onclick="setSt(${k.id},'done')">${icon('bb-checkcircle',19)}<span>Bajarildi</span></button><button class="bb-btn no" onclick="bbArm(this,${k.id},'noshow')">${icon('bb-userx',18)}<span>Kelmadi</span></button>`:'';
   return `<article class="bb-bk s-${st} ${still?'still':'rise'}" style="--i:${Math.min(i,8)}" data-id="${k.id}">
     <div class="bb-bk-a"><div class="bb-day"><span>${bbRel(k.date)}</span><i></i><span>${esc(bbDM(k.date))}</span></div><span class="bb-pill s-${st}">${icon(BB_CLR[st]||'info',13)}<span>${ST[st]||esc(st)}</span></span></div>
     <div class="bb-bk-b"><div class="bb-time"><b>${esc(k.time)}</b><small><span>${k.minutes}</span> <span>daq</span></small></div>
       <div class="bb-who"><div class="bb-cl"><span class="bb-av ${bbAv(k.client_name)}">${bbIni(k.client_name)}</span><span class="bb-cl-n">${nm}</span></div><div class="bb-bsv">${esc(k.services)}</div></div></div>
-    ${k.note?`<div class="bb-note">${icon('bb-quote',15)}<span>${esc(k.note)}</span></div>`:''}
+    ${nt.tags?`<div class="bb-tags">${nt.tags}</div>`:''}${nt.text?`<div class="bb-note">${icon('message',15)}<span>${esc(nt.text)}</span></div>`:''}
     <div class="bb-bk-c"><a class="bb-call" href="tel:${esc(k.client_phone)}" aria-label="Qo'ng'iroq">${icon('phone',17)}<span>${esc(k.client_phone)}</span></a><div class="bb-sum">${bbMoney(k.total)}</div></div>
     ${act?`<div class="bb-acts">${acts}</div>`:''}</article>`;
 }
@@ -218,6 +249,12 @@ function bbList(o){
   if(!rows.length){el.innerHTML=bbEmptyBy[seg]();return}
   el.innerHTML=rows.map((k,i)=>bbCard(k,i,o.still)).join('');
 }
+/* Bronlar ro'yxatini serverdan qayta oladi (holat eskirgan bo'lsa ham to'g'rilaydi) */
+async function bbSync(anim){
+  const r=await api('/barber/bookings');
+  BB.rows=r.bookings;BB.month={done:r.month_done,sum:r.month_sum};
+  if($('#bl')){bbStats(!!anim);return true}
+}
 async function setSt(id,s){
   const card=document.querySelector(`.bb-bk[data-id="${id}"]`);
   if(card){card.classList.add('busy');card.querySelectorAll('button').forEach(x=>x.disabled=true)}
@@ -225,15 +262,14 @@ async function setSt(id,s){
     await api(`/barber/bookings/${id}/status`,{status:s});haptic('medium');
     if(!$('#bl')||!BB.rows)return BarberDash();
     toast({confirmed:'Tasdiqlandi',cancelled:'Rad etildi',done:'Bajarildi deb belgilandi',noshow:'Kelmadi deb belgilandi'}[s]||'Saqlandi');
-    const r=await api('/barber/bookings');
-    BB.rows=r.bookings;BB.month={done:r.month_done,sum:r.month_sum};
-    if(!$('#bl'))return;
-    bbStats(true);
+    if(!await bbSync(true))return;
     const stay=(()=>{const k=BB.rows.find(x=>x.id===id);if(!k)return false;if(S.bseg==='all')return true;if(S.bseg==='new')return k.status==='pending';return k.date===bbToday()&&k.status!=='cancelled'})();
     if(card&&!stay){card.classList.add('out');setTimeout(()=>bbList({still:true}),340)}else bbList({still:true});
   }catch(e){
     if(card){card.classList.remove('busy');card.querySelectorAll('button').forEach(x=>x.disabled=false)}
     toast(e.message,'err');
+    /* ro'yxat eskirgan bo'lishi mumkin (mijoz bekor qilgan va h.k.) — qayta yuklaymiz */
+    try{if(await bbSync(false))bbList({still:true})}catch(x){}
   }
 }
 
@@ -287,14 +323,17 @@ function ShareP(){
    ===================================================================== */
 async function GalleryP(){
   const tk=bbShell('Galereya');let b;
-  try{b=await api('/barbers/'+S.me.barber.id)}catch(e){return bbFill(tk,bbHd('image','Ish namunalari')+bbEmpty('info','Yuklanmadi',esc(e.message),bbRetry('GalleryP()')))}
+  try{b=await api('/barbers/'+S.me.barber.id)}catch(e){
+    /* yashirilgan (active=0) barberni /barbers/:id 404 qaytaradi — foydalanuvchiga aniq yo'l ko'rsatamiz */
+    if(!S.me.barber.active)return bbFill(tk,bbHd('image','Ish namunalari')+bbEmpty('bb-eyeoff','Profil yashirilgan',"Galereyani boshqarish uchun avval profilni mijozlarga ko'rinadigan qiling",`<button class="btn sec sm bb-retry" onclick="push(()=>BarberForm(true))">${icon('edit',17)}<span>Tahrirlash</span></button>`));
+    return bbFill(tk,bbHd('image','Ish namunalari')+bbEmpty('info','Yuklanmadi',esc(e.message),bbRetry('GalleryP()')))}
   const MAX=8;let busy=false,first=true;
   const paint=()=>{
     const n=b.gallery.length,full=n>=MAX;
     const tiles=b.gallery.map((u,i)=>`<div class="bb-gt ${first?'rise':''}" style="--i:${Math.min(i+1,8)};background-image:url('${esc(u)}')" data-v="${esc(u)}"><i class="bb-gt-sh"></i><button class="bb-gt-x" data-u="${esc(u)}" aria-label="O'chirish">${icon('trash',17)}</button></div>`).join('');
-    const add=full?'':`<label class="bb-gadd ${busy?'busy':''}"><span class="bb-gadd-ic">${busy?'<i class="bb-spin"></i>':icon('camera',26)}</span><span>${busy?'Yuklanmoqda…':"Rasm qo'shish"}</span><input type="file" id="gf" accept="image/*" hidden ${busy?'disabled':''}></label>`;
+    const add=full?'':!n&&!busy?`<label class="bb-gdrop"><span class="bb-gadd-ic">${icon('camera',30)}</span><b>Rasm qo'shish</b><span>Birinchi ishingizni qo'shing — mijozlar rasmga qarab tanlaydi</span><input type="file" id="gf" accept="image/*" hidden></label>`:`<label class="bb-gadd ${busy?'busy':''}"><span class="bb-gadd-ic">${busy?'<i class="bb-spin"></i>':icon('camera',26)}</span><span>${busy?'Yuklanmoqda…':"Rasm qo'shish"}</span><input type="file" id="gf" accept="image/*" hidden ${busy?'disabled':''}></label>`;
     const pips=Array.from({length:MAX},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('');
-    $('#gbody').innerHTML=`<div class="bb-gcount"><div class="bb-pips">${pips}</div><span><b>${n}</b> / ${MAX}</span></div>${n||!full?`<div class="bb-gg">${add}${tiles}</div>`:''}${full?`<div class="bb-gfull">${icon('check',16)}<span>Limit to'ldi</span></div>`:''}${!n?`<div class="bb-ghint">${icon('sparkles',16)}<span>Birinchi ishingizni qo'shing — mijozlar rasmga qarab tanlaydi</span></div>`:''}`;
+    $('#gbody').innerHTML=`<div class="bb-gcount"><div class="bb-pips">${pips}</div><span><b>${n}</b> / ${MAX}</span></div>${!n&&!busy?add:n||!full?`<div class="bb-gg">${add}${tiles}</div>`:''}${full?`<div class="bb-gfull">${icon('check',16)}<span>Limit to'ldi</span></div>`:''}`;
     first=false;
     document.querySelectorAll('.bb-gt-x').forEach(x=>x.onclick=async e=>{
       e.stopPropagation();
@@ -340,7 +379,7 @@ async function OffP(){
     return `<div class="bb-sel ${off?'off':'on'}">${icon(off?'bb-calx':'calendar',18)}<div class="grow"><b>${esc(bbDM(sel))}</b><span>${esc(bbWdFull(sel))}</span></div>${off?`<i class="bb-tag red">${icon('bb-calx',12)}<span>Dam kuni</span></i>`:''}</div>`;
   };
   const chips=()=>days.length?`<h2 class="bb-h2">${icon('bb-calx',15)}<span>Belgilangan kunlar</span><em class="bb-count">${days.length}</em></h2><div class="bb-dchips">${days.map((d,i)=>`<div class="bb-dchip rise" style="--i:${Math.min(i,8)}" data-j="${d}"><span class="bb-dchip-d">${icon('calendar',16)}<b>${bbDmy(d)}</b><small>${esc(bbWdShort(d))}</small></span><button class="bb-dchip-x" data-d="${d}" aria-label="Olib tashlash">${icon('x',16)}</button></div>`).join('')}</div>`:'';
-  const btn=()=>{const off=sel&&days.includes(sel);return `<button class="btn ${off?'red':''}" id="oa">${icon(off?'x':'bb-calx',19)}<span>${off?'Olib tashlash':'Dam kuni qilish'}</span></button>`};
+  const btn=()=>{const off=sel&&days.includes(sel);return `<button class="btn ${off?'red':''}" id="oa" ${sel?'':'disabled'}>${icon(off?'x':'bb-calx',19)}<span>${off?'Olib tashlash':'Dam kuni qilish'}</span></button>`};
   const paintCal=()=>{
     $('#ct').textContent=monthTitle();const g=$('#cg');g.className='bb-cg'+(dir?(dir>0?' fwd':' bwd'):'');g.innerHTML=gridHTML();dir=0;
     const t=today.slice(0,7)===`${cur.getFullYear()}-${bbPad(cur.getMonth()+1)}`;$('#cp0').disabled=t;
@@ -383,7 +422,7 @@ async function ManualP(){
   <h2 class="bb-h2 rise" style="--i:4">${icon('clock',15)}<span>Vaqt</span></h2><div id="mt" class="bb-slots"></div>
   <div class="bb-bar" id="msum"></div>
   <div class="sticky bb-savebar"><button class="btn" id="mk" disabled>${icon('plus',19)}<span>Qo'shish</span></button></div>`);
-  const sum=()=>{const ch=b.services.filter(s=>sel.has(s.id));$('#msum').classList.toggle('show',!!ch.length);$('#msum').innerHTML=ch.length?`<span>Tanlangan: <b>${ch.length}</b> <span>xizmat</span> · <b>${ch.reduce((a,s)=>a+s.minutes,0)}</b> <span>daq</span></span><span class="bb-sum">${bbMoney(ch.reduce((a,s)=>a+s.price,0))}</span>`:''};
+  const sum=()=>{const ch=b.services.filter(s=>sel.has(s.id));$('#msum').classList.toggle('show',!!ch.length);$('#msum').innerHTML=ch.length?`<span><span>Tanlangan</span>: <b>${ch.length}</b> <span>xizmat</span> · <b>${ch.reduce((a,s)=>a+s.minutes,0)}</b> <span>daq</span></span><span class="bb-sum">${bbMoney(ch.reduce((a,s)=>a+s.price,0))}</span>`:''};
   const load=async()=>{
     const my=++seq;time=null;$('#mk').disabled=true;sum();
     if(!sel.size){$('#mt').innerHTML=`<div class="bb-slot-m">${icon('info',17)}<span>Avval xizmatni tanlang</span></div>`;return}
@@ -417,7 +456,7 @@ async function StatsP(){
   const m=bbShort(s.sum);
   bbFill(tk,`${bbHd('chart','Statistika',"So'nggi 90 kun")}
   <section class="bb-rev rise" style="--i:1"><i class="bb-aura a"></i><i class="bb-aura b"></i><div class="bb-rev-t">${icon('bb-cash',16)}<span>Daromad</span></div><div class="bb-rev-v"><b data-n="${s.sum}" data-full>0</b><small>so'm</small></div>
-    <div class="bb-rev-s">${icon('bb-trend',15)}<span>O'rtacha chek</span> <b>${bbNum(s.avg||0)}</b> <span class="bb-u">so'm</span></div><div class="bb-spark" aria-hidden="true">${[34,52,40,66,48,78,60,92].map((h,i)=>`<i style="--h:${h}%;--d:${i*70+200}ms"></i>`).join('')}</div></section>
+    <div class="bb-rev-s">${icon('bb-trend',15)}<span>O'rtacha chek</span> <b>${bbNum(s.avg||0)}</b> <span class="bb-u">so'm</span></div><div class="bb-rev-wm" aria-hidden="true">${icon('bb-trend',84)}</div></section>
   <div class="bb-kpis">${kpi(2,'users','k1',s.total,'Mijozlar')}${kpi(3,'refresh','k2',s.repeat_pct,'Takroriy','<small>%</small>')}${kpi(4,'bb-userx','k3',s.noshow,'Kelmadi')}</div>
   <h2 class="bb-h2 rise" style="--i:4">${icon('scissors',15)}<span>Eng ko'p so'raladigan xizmatlar</span></h2><section class="bb-sec bb-chart rise" style="--i:5">${svc}</section>
   <h2 class="bb-h2 rise" style="--i:5">${icon('clock',15)}<span>Eng band soatlar</span></h2><section class="bb-sec bb-chart rise" style="--i:6">${hrs}</section><div style="height:12px"></div>`);
@@ -437,7 +476,7 @@ async function ReviewsP(){
     ${r.text?`<p class="bb-rv-t">${esc(r.text)}</p>`:''}${r.reply?replyHTML(r.reply):composer(r.id)}</article>`;
   const replyHTML=t=>`<div class="bb-reply">${icon('bb-reply',15)}<div><b>Javobingiz</b><p>${esc(t)}</p></div></div>`;
   const composer=id=>`<div class="bb-rc"><input class="bb-rin" data-r="${id}" maxlength="300" placeholder="Javob yozing…" enterkeyhint="send"><button class="bb-rsend" data-s="${id}" aria-label="Yuborish">${icon('bb-arrowup',20)}</button></div>`;
-  bbFill(tk,`${bbHd('message','Sharhlar',n?'':'')}${sumHTML}${n?`<div class="bb-rvs">${rows.map(card).join('')}</div>`:bbEmpty('message',"Hali sharhlar yo'q","Bajarilgan bronlardan so'ng mijozlar sharh qoldiradi")}<div style="height:12px"></div>`);
+  bbFill(tk,`${bbHd('message','Sharhlar','Mijozlar fikri va sizning javoblaringiz')}${sumHTML}${n?`<div class="bb-rvs">${rows.map(card).join('')}</div>`:bbEmpty('message',"Hali sharhlar yo'q","Bajarilgan bronlardan so'ng mijozlar sharh qoldiradi")}<div style="height:12px"></div>`);
   document.querySelectorAll('#bbx [data-n]').forEach(el=>countUp(el,+el.dataset.n,900,bbFmt(1)));
   const send=async id=>{
     const inp=document.querySelector(`.bb-rin[data-r="${id}"]`),bt=document.querySelector(`.bb-rsend[data-s="${id}"]`);if(!inp)return;
@@ -476,6 +515,25 @@ function AnnounceP(){
 /* =====================================================================
    RO'YXATDAN O'TISH / PROFILNI TAHRIRLASH
    ===================================================================== */
+/* 24 soatli vaqt tanlagich (qurilma locale'iga bog'liq AM/PM bo'lmasligi uchun) */
+function bbTimeSheet(title,val,ic,done){
+  let [h,m]=String(val||'09:00').split(':').map(Number);if(!isFinite(h))h=9;if(!isFinite(m))m=0;
+  const o=document.createElement('div');o.className='ovl bb-ovl';bbLock(true);
+  const close=()=>{o.classList.add('out');bbLock(false);setTimeout(()=>o.remove(),240)};
+  const mins=[...new Set([...Array.from({length:12},(_,i)=>i*5),m])].sort((a,b)=>a-b);
+  const paint=()=>{o.querySelector('.bb-tm-v').innerHTML=`<b>${bbPad(h)}</b><i>:</i><b>${bbPad(m)}</b>`;
+    o.querySelectorAll('[data-h]').forEach(x=>x.classList.toggle('on',+x.dataset.h===h));o.querySelectorAll('[data-m]').forEach(x=>x.classList.toggle('on',+x.dataset.m===m))};
+  o.innerHTML=`<div class="bb-sheet tm"><div class="grab"></div><button class="bb-x" aria-label="Yopish">${icon('x',20)}</button>
+    <div class="bb-tm-hd"><span class="bb-sec-ic">${icon(ic,19)}</span><h3>${title}</h3></div><div class="bb-tm-v"></div>
+    <div class="bb-sub">Soat</div><div class="bb-tm-g h">${Array.from({length:24},(_,i)=>`<button data-h="${i}">${bbPad(i)}</button>`).join('')}</div>
+    <div class="bb-sub">Daqiqa</div><div class="bb-tm-g m">${mins.map(i=>`<button data-m="${i}">${bbPad(i)}</button>`).join('')}</div>
+    <button class="btn bb-tm-ok"><span>Tayyor</span></button></div>`;
+  o.onclick=e=>{if(e.target===o)close()};o.querySelector('.bb-x').onclick=close;
+  o.querySelectorAll('[data-h]').forEach(x=>x.onclick=()=>{h=+x.dataset.h;haptic();paint()});
+  o.querySelectorAll('[data-m]').forEach(x=>x.onclick=()=>{m=+x.dataset.m;haptic();paint()});
+  o.querySelector('.bb-tm-ok').onclick=()=>{done(`${bbPad(h)}:${bbPad(m)}`);close()};
+  document.body.appendChild(o);paint();
+}
 const BB_DEF=[41.3111,69.2797];
 const bbPinIcon=(set)=>L.divIcon({className:'bb-pin-ic',iconSize:[48,60],iconAnchor:[24,58],html:`<div class="bb-pin ${set?'':'ghost'}"><i class="bb-pin-sh"></i><i class="bb-pin-halo"></i><div class="bb-pin-g"><div class="bb-pin-b">${icon('scissors',19)}</div><i class="bb-pin-tail"></i></div></div>`});
 /* Xarita tanlagich: sudraladigan pin. f.lat/f.lng ni yangilaydi, onset() chaqiriladi. */
@@ -518,15 +576,15 @@ function BarberForm(edit){
   const sec=(key,ic,title,hint,body,i)=>`<section class="bb-sec rise" style="--i:${i}" data-sec="${key}"><div class="bb-sec-h"><span class="bb-sec-ic">${icon(ic,19)}</span><div class="grow"><h3>${title}</h3>${hint?`<p>${hint}</p>`:''}</div></div>${body}</section>`;
   const fld=(k,l,ic,type,req,ph0,extra)=>`<label class="bb-f" data-f="${k}"><span class="bb-fl">${l}${req?'<i class="bb-req">*</i>':''}</span><span class="bb-fi">${icon(ic,18)}<input data-k="${k}" type="${type}" value="${esc(f[k])}" ${ph0?`placeholder="${esc(ph0)}"`:''} ${extra||''}></span></label>`;
   const photoBody=()=>`<div class="bb-photo"><div class="bb-ava big"><i class="bb-ring"></i><div class="bb-ph" id="pv" ${ph(f)}>${f.photo?'':f.name?initial(f):icon('user',46)}</div>${edit?`<label class="bb-cam" aria-label="Rasm yuklash">${icon('camera',18)}<input type="file" id="pf" accept="image/*" hidden></label>`:''}</div>${edit?`<label class="btn sec sm bb-upl" for="pf">${icon('bb-upload',17)}<span>Rasm yuklash</span></label>`:`<div class="bb-note2">${icon('info',15)}<span>Rasmni ro'yxatdan so'ng qo'shasiz</span></div>`}</div>`;
-  const locBody=hasMap?`<div class="bb-map" id="bbm"><div class="bb-map-hint" id="mh">${icon('pin',15)}<span>Pinni suring yoki xaritaga bosing</span></div>
+  const locBody=hasMap?`<div class="bb-map" id="bbm"><div class="bb-map-hint" id="mh">${icon('pin',15)}<span>Pinni suring yoki bosing</span></div>
       <div class="bb-map-ctl"><button id="mz1" aria-label="Yaqinlashtirish">${icon('plus',18)}</button><button id="mz0" aria-label="Uzoqlashtirish">${icon('bb-minus',18)}</button><button id="ms" aria-label="Sun'iy yo'ldosh" class="sat">${icon('layers',18)}</button></div>
-      <div class="bb-coords" id="mc"></div></div>`:`<div class="bb-coords flat" id="mc"></div>`;
+      <div class="bb-coords" id="bbmc"></div></div>`:`<div class="bb-coords flat" id="bbmc"></div>`;
   setPage(`<div class="bb bb-form">${bbHd(edit?'edit':'scissors',edit?'Profilni tahrirlash':"Ro'yxatdan o'tish",edit?"Mijozlar sizni shu ma'lumotlar bo'yicha topadi":"Ro'yxatdan o'tish uchun ma'lumotlarni to'ldiring")}
   ${sec('photo','camera','Rasm','',`<div id="phs">${photoBody()}</div>`,1)}
-  ${sec('name','user','Asosiy','',`<div class="bb-fg">${fld('name','Ism','user','text',1,'',`autocomplete="name" maxlength="60"`)}${fld('shop','Salon nomi','bb-store','text',0,'',`maxlength="80"`)}${fld('phone','Telefon','phone','tel',1,'+998 90 123 45 67',`inputmode="tel" maxlength="20" autocomplete="tel"`)}${fld('address',"Manzil (mo'ljal)",'pin','text',0,"Mo'ljal: metro, bino, qavat…",`maxlength="160"`)}
-    <label class="bb-f" data-f="bio"><span class="bb-fl">O'zingiz haqingizda</span><span class="bb-fi ta"><textarea data-k="bio" rows="3" maxlength="500">${esc(f.bio)}</textarea><em class="bb-cc" id="bioc">0/500</em></span></label></div>`,2)}
+  ${sec('name','user','Asosiy','',`<div class="bb-fg">${fld('name','Ism','user','text',1,'Masalan: Jasur Karimov',`autocomplete="name" maxlength="60"`)}${fld('shop','Salon nomi','bb-store','text',0,'Masalan: Gentlemen Barbershop',`maxlength="80"`)}${fld('phone','Telefon','phone','tel',1,'+998 90 123 45 67',`inputmode="tel" maxlength="20" autocomplete="tel"`)}${fld('address',"Manzil (mo'ljal)",'pin','text',0,"Mo'ljal: metro, bino, qavat…",`maxlength="160"`)}
+    <label class="bb-f" data-f="bio"><span class="bb-fl">O'zingiz haqingizda</span><span class="bb-fi ta"><textarea data-k="bio" rows="3" maxlength="500" placeholder="Tajriba, uslub va xizmatlaringiz haqida qisqacha…">${esc(f.bio)}</textarea><em class="bb-cc" id="bioc">0/500</em></span></label></div>`,2)}
   ${sec('loc','pin',`Joylashuv <i class="bb-req">*</i>`,hasMap?'':"Mijozlar sizni shu nuqta bo'yicha topadi",`${locBody}<p class="bb-hint">${icon('info',15)}<span>Salon ichida turib «Joylashuvim» tugmasini bosing yoki pinni aniq joyga olib boring — mijozlar sizni shu nuqta bo'yicha topadi.</span></p><button class="btn sec bb-loc" id="gl">${icon('locate',19)}<span>Joylashuvim</span></button>`,3)}
-  ${sec('time','clock','Ish vaqti','',`<div class="bb-times"><label class="bb-f" data-f="work_start"><span class="bb-fl">Boshlanish</span><span class="bb-fi">${icon('sun',18)}<input type="time" data-k="work_start" value="${esc(f.work_start)}"></span></label><span class="bb-tarrow">${icon('arrow-right',18)}</span><label class="bb-f" data-f="work_end"><span class="bb-fl">Tugash</span><span class="bb-fi">${icon('moon',18)}<input type="time" data-k="work_end" value="${esc(f.work_end)}"></span></label></div>
+  ${sec('time','clock','Ish vaqti','',`<div class="bb-times"><div class="bb-f" data-f="work_start"><span class="bb-fl">Boshlanish</span><button type="button" class="bb-fi bb-tm" data-tm="work_start" aria-label="Boshlanish">${icon('sun',18)}<b>${esc(f.work_start)}</b>${icon('chevron-down',16)}</button></div><span class="bb-tarrow">${icon('arrow-right',18)}</span><div class="bb-f" data-f="work_end"><span class="bb-fl">Tugash</span><button type="button" class="bb-fi bb-tm" data-tm="work_end" aria-label="Tugash">${icon('moon',18)}<b>${esc(f.work_end)}</b>${icon('chevron-down',16)}</button></div></div>
     <div class="bb-sub">Ish kunlari</div><div class="bb-wdays" data-sec="days">${bbWdHdr().map((d,i)=>`<button data-day="${i}" class="${f.days[i]==='1'?'on':''}">${d}</button>`).join('')}</div>`,4)}
   ${sec('svc','scissors','Xizmatlar va narxlar *','',`<div id="svs"></div><button class="bb-addsvc" id="asv">${icon('plus',19)}<span>Xizmat qo'shish</span></button>`,5)}
   ${sec('disc','percent','Aksiya va chegirma','Yangi mijozlarga',`<div class="bb-disc"><div class="bb-disc-v"><b id="dv">0</b><span>%</span></div><div class="grow"><div class="bb-sub0">Birinchi tashrif chegirmasi</div><input class="bb-range" id="dr" data-k="discount" type="range" min="0" max="50" step="1" value="0"></div></div><div class="bb-dpre">${[0,10,15,20,30,50].map(v=>`<button data-v="${v}">${v}%</button>`).join('')}</div>`,6)}
@@ -536,27 +594,29 @@ function BarberForm(edit){
   /* oddiy maydonlar */
   root.querySelectorAll('[data-k]').forEach(i=>{if(i.id==='dr')return;i.oninput=()=>{f[i.dataset.k]=i.value;if(i.dataset.k==='bio')bioc();if(i.dataset.k==='name'&&!f.photo){const pv=$('#pv');if(pv)pv.innerHTML=i.value.trim()?bbIni(i.value):icon('user',46)}}});
   const bioc=()=>{const e=$('#bioc');if(e)e.textContent=`${(f.bio||'').length}/500`};bioc();
+  /* ish vaqti */
+  root.querySelectorAll('[data-tm]').forEach(x=>x.onclick=()=>{const k=x.dataset.tm;haptic();bbTimeSheet(k==='work_start'?'Boshlanish':'Tugash',f[k],k==='work_start'?'sun':'moon',v=>{f[k]=v;x.querySelector('b').textContent=v;root.querySelectorAll('[data-f="work_start"],[data-f="work_end"]').forEach(w=>w.classList.remove('bad'))})});
   /* ish kunlari */
-  root.querySelectorAll('[data-day]').forEach(x=>x.onclick=()=>{const a=f.days.split('');a[x.dataset.day]=a[x.dataset.day]==='1'?'0':'1';f.days=a.join('');x.classList.toggle('on');haptic()});
+  root.querySelectorAll('[data-day]').forEach(x=>x.onclick=()=>{const a=f.days.split('');a[x.dataset.day]=a[x.dataset.day]==='1'?'0':'1';f.days=a.join('');x.classList.toggle('on');x.closest('.bb-sec').classList.remove('bad');haptic()});
   /* chegirma */
   const dr=$('#dr'),setDisc=v=>{v=Math.max(0,Math.min(50,Math.round(+v||0)));f.discount=v;dr.value=v;dr.style.setProperty('--p',v*2+'%');$('#dv').textContent=v;root.querySelectorAll('.bb-dpre button').forEach(x=>x.classList.toggle('on',+x.dataset.v===v));$('#dv').parentNode.classList.toggle('zero',!v)};
   dr.oninput=()=>setDisc(dr.value);root.querySelectorAll('.bb-dpre button').forEach(x=>x.onclick=()=>{setDisc(x.dataset.v);haptic()});setDisc(f.discount);
   /* ko'rinish */
   const act=$('#act');if(act){const sync=()=>{act.classList.toggle('off',!f.active);act.setAttribute('aria-checked',!!f.active);act.querySelector('.sw').classList.toggle('on',!!f.active);act.querySelector('.bb-vis-ic').innerHTML=icon(f.active?'bb-eye':'bb-eyeoff',20)};sync();act.onclick=()=>{f.active=f.active?0:1;haptic();sync()}}
   /* xizmatlar */
-  const svcRow=(s,i,fresh)=>`<div class="bb-svc ${fresh?'rise':''}" data-i="${i}"><div class="bb-svc-top"><span class="bb-svc-n">${i+1}</span><input class="bb-svc-name" data-i="${i}" data-f="name" value="${esc(s.name)}" placeholder="Soch olish" maxlength="50"><button class="bb-svc-del" data-del="${i}" aria-label="Olib tashlash">${icon('trash',18)}</button></div>
+  const svcRow=(s,i,fresh)=>`<div class="bb-svc ${fresh?'rise':''}" data-i="${i}"><div class="bb-svc-top"><span class="bb-svc-n">${i+1}</span><input class="bb-svc-name" data-i="${i}" data-f="name" value="${esc(s.name)}" placeholder="Masalan: Soch olish" maxlength="50"><button class="bb-svc-del" data-del="${i}" aria-label="Olib tashlash">${icon('trash',18)}</button></div>
     <div class="bb-svc-bot"><label class="bb-num">${icon('bb-tag',16)}<input data-i="${i}" data-f="price" type="number" inputmode="numeric" min="0" value="${esc(s.price)}"><em>so'm</em></label><label class="bb-num">${icon('clock',16)}<input data-i="${i}" data-f="minutes" type="number" inputmode="numeric" min="10" value="${esc(s.minutes)}"><em>daq</em></label></div></div>`;
   const drawSvc=fresh=>{
     const el=$('#svs');
     el.innerHTML=f.services.length?f.services.map((s,i)=>svcRow(s,i,i===fresh)).join(''):`<div class="bb-slot-m">${icon('info',17)}<span>Kamida bitta xizmat qo'shing</span></div>`;
-    el.querySelectorAll('input').forEach(i=>i.oninput=()=>{f.services[i.dataset.i][i.dataset.f]=i.dataset.f==='name'?i.value:+i.value});
+    el.querySelectorAll('input').forEach(i=>i.oninput=()=>{f.services[i.dataset.i][i.dataset.f]=i.dataset.f==='name'?i.value:+i.value;root.querySelector('[data-sec="svc"]').classList.remove('bad')});
     el.querySelectorAll('[data-del]').forEach(x=>x.onclick=()=>{const r=x.closest('.bb-svc');haptic();r.classList.add('out');setTimeout(()=>{f.services.splice(+x.dataset.del,1);drawSvc()},260)});
   };
   drawSvc();
-  $('#asv').onclick=()=>{f.services.push({name:'',price:50000,minutes:30});haptic();drawSvc(f.services.length-1);const r=$('#svs').lastElementChild;const inp=r&&r.querySelector('.bb-svc-name');if(inp){inp.scrollIntoView({block:'center',behavior:'smooth'});setTimeout(()=>inp.focus({preventScroll:true}),350)}};
+  $('#asv').onclick=()=>{f.services.push({name:'',price:50000,minutes:30});root.querySelector('[data-sec="svc"]').classList.remove('bad');haptic();drawSvc(f.services.length-1);const r=$('#svs').lastElementChild;const inp=r&&r.querySelector('.bb-svc-name');if(inp){inp.scrollIntoView({block:'center',behavior:'smooth'});setTimeout(()=>inp.focus({preventScroll:true}),350)}};
   /* joylashuv */
   let picker=null;
-  const coordsUI=isSet=>{const c=$('#mc');if(!c)return;const sec0=root.querySelector('[data-sec="loc"]');sec0.classList.remove('bad');
+  const coordsUI=isSet=>{const c=$('#bbmc');if(!c)return;const sec0=root.querySelector('[data-sec="loc"]');sec0.classList.remove('bad');
     c.classList.toggle('set',!!isSet);c.innerHTML=isSet?`${icon('pin',14)}<span>${(+f.lat).toFixed(5)}, ${(+f.lng).toFixed(5)}</span>`:`${icon('info',14)}<span>Belgilanmagan</span>`;
     const h=$('#mh');if(h)h.classList.toggle('gone',!!isSet)};
   const have=f.lat!=null&&f.lat!==''&&isFinite(+f.lat)&&isFinite(+f.lng);
@@ -585,7 +645,9 @@ function BarberForm(edit){
   const flag=m=>{
     const k=/Ism/.test(m)?'name':/Telefon/.test(m)?'phone':/Joylashuv/.test(m)?'loc':/Ish vaqti/.test(m)?'work_start':/ish kun/i.test(m)?'days':/xizmat/i.test(m)?'svc':'';
     const el=k==='name'||k==='phone'||k==='work_start'?root.querySelector(`[data-f="${k}"]`):root.querySelector(`[data-sec="${k==='days'?'time':k}"]`);
-    if(!el)return;el.classList.remove('bad');void el.offsetWidth;el.classList.add('bad');el.scrollIntoView({block:'center',behavior:'smooth'});
+    if(!el)return;el.classList.remove('bad');void el.offsetWidth;el.classList.add('bad');
+    if(k==='work_start'){const e2=root.querySelector('[data-f="work_end"]');if(e2){e2.classList.remove('bad');void e2.offsetWidth;e2.classList.add('bad')}}
+    el.scrollIntoView({block:'center',behavior:'smooth'});
     const inp=el.querySelector('input');if(inp&&inp.type!=='range')setTimeout(()=>inp.focus({preventScroll:true}),400);
   };
   root.addEventListener('input',e=>{const t=e.target.closest('.bad');if(t)t.classList.remove('bad')});

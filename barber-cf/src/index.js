@@ -285,7 +285,7 @@ async function api(req, env, url, ctx) {
   }
   if (m === 'GET' && (g = path.match(/^\/api\/barbers\/(\d+)$/))) {
     const b = await barber(env, { id: +g[1] });
-    if (!b || !b.active) return fail('Topilmadi', 404);
+    if (!b || (!b.active && b.tg_id !== user.id)) return fail('Topilmadi', 404);
     delete b.tg_id;
     b.reviews = await q(env, 'SELECT r.client_name,r.rating,r.text,r.created_at,(SELECT text FROM review_replies WHERE review_id=r.id) reply FROM reviews r WHERE r.barber_id=? ORDER BY r.id DESC LIMIT 20', b.id);
     b.gallery = (await q(env, 'SELECT id FROM gallery WHERE barber_id=? ORDER BY id DESC', b.id)).map(r => `/gal/${r.id}`);
@@ -672,12 +672,18 @@ async function reminders(env) {
 
 /* ======================================================================================================
    XARITA BACKEND (E): plitka proksisi (/tiles/**), vektor yo'llar (/api/roads), diagnostika (/api/tilecheck)
-   Holat (NET) — faqat oddiy ma'lumotlar (Map/satr), so'rovlar orasida bo'lishilishi xavfsiz; Cache API (caches.default) asosiy kesh.
-   Eslatma: workers.dev domenida Cache API no-op bo'lishi mumkin — shuning uchun yo'l bo'laklari uchun izolyat xotira keshi ham bor.
+
+   Cloudflare Workers cheklovlari (FREE reja!) hisobga olingan:
+   - CPU 10ms/so'rov: Overpass JSON'ini parse qilish + ishlov berish og'ir. Shuning uchun (1) bo'laklar (cell) KICHIK (tier bo'yicha 0.01-0.12 daraja),
+     (2) ishlov O(n) (Douglas-Peucker o'rniga radial siyraklashtirish, oraliq massivlarsiz, to'g'ridan-to'g'ri satr yig'ish),
+     (3) tayyor bo'lak sinf bo'yicha oldindan serializatsiya qilingan satrlar sifatida saqlanadi — keshdan o'qilganda JSON.parse/stringify YO'Q (faqat split/join).
+   - workers.dev'da Cache API (caches.default) ishlamaydi: yo'l bo'laklari uchun xotira LRU + D1 jadvali (map_cells, 7 kun) — barcha foydalanuvchilarga umumiy,
+     plitkalar uchun upstream fetch'dagi cf.cacheEverything/cacheTtl (CF CDN keshi) + brauzer keshi (max-age 7 kun).
+   - Bitta so'rovda ≤50 subrequest (bepul): plitka ≤9 ta manba, yo'llar ≤4 bo'lak x ≤3 endpoint.
    ====================================================================================================== */
-const UA_TILE = 'BarberBook/1.0 (Telegram Mini App)';
-const UA_OVP = 'BarberBook/1.0';
-const NET = { brk: new Map(), neg: new Map(), cells: new Map(), rl: new Map(), lastOk: {}, tc: null };
+const UA_TILE = 'BarberBook/1.0 (Telegram Mini App; +https://t.me/uzb_barber_bot)';
+const UA_OVP = 'BarberBook/1.0 (+https://t.me/uzb_barber_bot)';
+const NET = { brk: new Map(), neg: new Map(), cells: new Map(), rl: new Map(), lastOk: {}, ovp: 0, tc: null, d1t: false, d1bad: 0, d1w: 0 };
 
 // Timeout bilan fetch: taymer javob TANASI o'qilgunicha ham amal qiladi. kind: 'buf' | 'text' | 'none'
 async function fetchRead(url, init, ms, kind) {
@@ -696,30 +702,36 @@ const brkOpen = id => { const b = NET.brk.get(id); return !!b && b.n >= 4 && Dat
 const brkFail = id => { const b = NET.brk.get(id) || { n: 0, until: 0 }; b.n++; if (b.n >= 4) b.until = Date.now() + 20000; NET.brk.set(id, b); };
 const brkOk = id => NET.brk.delete(id);
 const memCap = (map, max) => { while (map.size > max) map.delete(map.keys().next().value); };
-const cacheKey = (url, path) => new Request(`${url.origin}/__cache/${path}`);
 
 /* ---------- Plitkalar ---------- */
-// Har bir uslub uchun nomzod manbalar. `own` — shu uslubning o'zi (zaxira subdomen/yo'l bilan), `alt` — boshqa uslub (oxirgi chora).
-// cv1 — CARTO hujjatlashtirilgan yo'l (rastertiles), cv2 — eski yo'l (rastr) boshqa subdomenda: qaysi biri ishlasa, o'shani eslab qolamiz.
+// Haqiqiy manzillar:
+//  CARTO  : https://{a|b|c|d}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}[@2x].png  (Voyager; ko'cha, rangdor)
+//           https://{s}.basemaps.cartocdn.com/dark_all/...  va  light_all/...   (subdomensiz basemaps.cartocdn.com ham ishlaydi)
+//  OSM    : https://tile.openstreetmap.org/{z}/{x}/{y}.png  (UA majburiy; og'ir ishlatish taqiqlangan -> faqat zaxira)
+//  Esri   : .../ArcGIS/rest/services/World_Imagery|World_Street_Map/MapServer/tile/{z}/{y}/{x}   (DIQQAT: z/y/x tartibi!)
+const R2 = r => r ? '@2x' : '';
 const TILE_SRC = {
-  cv1: (z, x, y) => `https://${'abc'[(x + y) % 3]}.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png`,
-  cv2: (z, x, y) => `https://${'abc'[(x + y + 1) % 3]}.basemaps.cartocdn.com/rastr/voyager/${z}/${x}/${y}.png`,
-  cd1: (z, x, y) => `https://${'abc'[(x + y) % 3]}.basemaps.cartocdn.com/dark_all/${z}/${x}/${y}.png`,
-  cd2: (z, x, y) => `https://${'abc'[(x + y + 1) % 3]}.basemaps.cartocdn.com/dark_all/${z}/${x}/${y}.png`,
+  cv1: (z, x, y, r) => `https://${'abc'[(x + y) % 3]}.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}${R2(r)}.png`,
+  cv2: (z, x, y, r) => `https://basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}${R2(r)}.png`,
+  cd1: (z, x, y, r) => `https://${'abc'[(x + y) % 3]}.basemaps.cartocdn.com/dark_all/${z}/${x}/${y}${R2(r)}.png`,
+  cd2: (z, x, y, r) => `https://basemaps.cartocdn.com/dark_all/${z}/${x}/${y}${R2(r)}.png`,
+  cl1: (z, x, y, r) => `https://${'abc'[(x + y) % 3]}.basemaps.cartocdn.com/light_all/${z}/${x}/${y}${R2(r)}.png`,
   osm: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
-  cl1: (z, x, y) => `https://${'abc'[(x + y) % 3]}.basemaps.cartocdn.com/light_all/${z}/${x}/${y}.png`,
   est: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`,
   esri1: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
   esri2: (z, x, y) => `https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
+  esri3: (z, x, y) => `https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
 };
+// Har bir uslub uchun nomzod manbalar. `own` — shu uslubning o'zi (zaxira domen bilan), `alt` — boshqa uslub (oxirgi chora; butun xarita bir xil bo'lib qolishi uchun faqat
+// "yorug'" uslublarda). dark uchun alt YO'Q: yorug' plitka qorong'i xaritada dog' bo'lib ko'rinadi — mijoz butun qatlamni (osm + inversiya) almashtiradi.
 const TILE_CHAIN = {
   voyager: { own: ['cv1', 'cv2'], alt: ['cl1', 'osm', 'est'] },
-  dark: { own: ['cd1', 'cd2'], alt: ['osm', 'est'] },
+  dark: { own: ['cd1', 'cd2'], alt: [] },
   osm: { own: ['osm'], alt: ['cv1', 'cl1', 'est'] },
-  sat: { own: ['esri1', 'esri2'], alt: [] },
+  sat: { own: ['esri1', 'esri2', 'esri3'], alt: [] },
 };
 // env.TILE_STUB (faqat lokal test): har bir manba id si uchun `${TILE_STUB}/${id}/z/x/y`
-const tileUrl = (env, id, z, x, y) => env.TILE_STUB ? `${env.TILE_STUB}/${id}/${z}/${x}/${y}` : TILE_SRC[id](z, x, y);
+const tileUrl = (env, id, z, x, y, r) => env.TILE_STUB ? `${env.TILE_STUB}/${id}/${z}/${x}/${y}` : TILE_SRC[id](z, x, y, r);
 const tileOrder = style => {
   const c = TILE_CHAIN[style], last = NET.lastOk[style], own = c.own.slice();
   if (last && own.includes(last) && own[0] !== last) own.unshift(...own.splice(own.indexOf(last), 1));
@@ -733,22 +745,28 @@ function sniffImg(b) {
   if (u[0] === 0x52 && u[1] === 0x49 && u[2] === 0x46 && u[3] === 0x46 && u[8] === 0x57 && u[9] === 0x45 && u[10] === 0x42 && u[11] === 0x50) return 'image/webp';
   return null;
 }
+// Arzon ETag: FNV-1a (katta plitkada har 4-baytdan namuna) + uzunlik. Faqat shartli so'rov (If-None-Match -> 304) uchun.
+function etagOf(buf) {
+  const u = new Uint8Array(buf), st = u.length > 16384 ? 4 : 1; let h = 2166136261;
+  for (let i = 0; i < u.length; i += st) { h ^= u[i]; h = Math.imul(h, 16777619); }
+  return `"${(h >>> 0).toString(36)}-${u.length.toString(36)}"`;
+}
 const TILE_CORS = { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin', 'timing-allow-origin': '*', 'x-content-type-options': 'nosniff' };
 const tileFail = (status, msg, extra = {}) => new Response(msg, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', ...TILE_CORS, ...extra } });
 
 // Yuqoridagi manbalarni ketma-ket sinaydi (429/5xx/timeout/rasm emas -> keyingisi). Natija: {buf,ct,src,fallback} yoki {fail:404|502}
-async function fetchTileUp(env, style, z, x, y) {
+async function fetchTileUp(env, style, z, x, y, retina, force) {
   const t0 = Date.now(), { own, ids } = tileOrder(style);
-  let saw404 = false, sawErr = false;
+  let saw404 = false, sawErr = false, tries = 0;
   for (const id of ids) {
-    if (Date.now() - t0 > 12000) { sawErr = true; break; }       // umumiy muddat
-    if (brkOpen(id)) { sawErr = true; continue; }
+    if (Date.now() - t0 > 6500) { sawErr = true; break; }         // umumiy muddat (mijoz ham ~6-7s dan keyin boshqa yo'lga o'tadi)
+    if (!force && brkOpen(id)) { sawErr = true; continue; }
     try {
-      const r = await fetchRead(tileUrl(env, id, z, x, y), {
+      const r = await fetchRead(tileUrl(env, id, z, x, y, retina), {
         headers: { 'User-Agent': UA_TILE, Accept: 'image/png,image/jpeg,image/webp,image/*;q=0.8' },
         // Cloudflare CDN keshi: faqat muvaffaqiyatli javob 7 kun; 404 qisqa (60s); 429/5xx hech qachon (-1: xato javob kesh zaharlanmasin)
         cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': 604800, 404: 60, '400-403': -1, '405-599': -1 } },
-      }, 5000, 'buf');
+      }, tries++ ? 2500 : 4000, 'buf');
       if (r.ok) {
         const ct = r.buf.byteLength > 16 && r.buf.byteLength < 2e6 ? sniffImg(r.buf) : null;
         if (ct) { brkOk(id); if (own.includes(id)) NET.lastOk[style] = id; return { buf: r.buf, ct, src: id, fallback: !own.includes(id) }; }
@@ -763,45 +781,59 @@ async function fetchTileUp(env, style, z, x, y) {
 async function tileRoute(req, url, ctx, env) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...TILE_CORS, 'access-control-allow-methods': 'GET, HEAD, OPTIONS', 'access-control-max-age': '86400' } });
   if (req.method !== 'GET' && req.method !== 'HEAD') return tileFail(405, 'usul noto\'g\'ri', { allow: 'GET, HEAD, OPTIONS' });
-  const m = url.pathname.match(/^\/tiles\/(voyager|dark|osm|sat)\/(\d+)\/(\d+)\/(\d+)$/);
+  const head_ = req.method === 'HEAD';
+  const m = url.pathname.match(/^\/tiles\/(voyager|dark|osm|sat)\/(\d+)\/(\d+)\/(\d+)(@2x)?$/);
   if (!m) return tileFail(404, 'yo\'q', { 'cache-control': 'public, max-age=3600' });
-  const [style, z, x, y] = [m[1], +m[2], +m[3], +m[4]], n = 2 ** z;
-  if (z > 19 || x >= n || y >= n) return tileFail(404, 'yo\'q', { 'cache-control': 'public, max-age=3600' });
+  const [style, z, x, y] = [m[1], +m[2], +m[3], +m[4]], retina = !!m[5], n = 2 ** z;
+  if (z > 20 || x >= n || y >= n) return tileFail(404, 'yo\'q', { 'cache-control': 'public, max-age=3600' });
+  // boshqa saytlardan to'g'ridan-to'g'ri ishlatilmasin (brauzer aniq "cross-site" desa); Telegram WebView odatda sarlavha yubormaydi yoki same-origin
+  if (req.headers.get('sec-fetch-site') === 'cross-site') return tileFail(403, 'ruxsat yo\'q');
   if (z >= 7) { // ochiq proksi bo'lib qolmasligi uchun: faqat O'rta Osiyo hududi
     const lng = (x + 0.5) / n * 360 - 180, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 0.5) / n))) * 180 / Math.PI;
     if (lat < 34 || lat > 48 || lng < 52 || lng > 78) return tileFail(404, 'yo\'q', { 'cache-control': 'public, max-age=3600' });
   }
-  const path = `${style}/${z}/${x}/${y}`; // kanonik (011 -> 11): kesh bo'linib ketmasin
-  const cache = caches.default, key = new Request(`${url.origin}/tiles/${path}`), nkey = cacheKey(url, `tneg/${path}`);
+  const path = `${style}/${z}/${x}/${y}${retina ? '@2x' : ''}`; // kanonik (011 -> 11): kesh bo'linib ketmasin
+  const inm = req.headers.get('if-none-match');
+  const done = (buf, head, extra) => {
+    if (inm && head.etag && inm.split(',').some(t => t.trim().replace(/^W\//, '') === head.etag)) return new Response(null, { status: 304, headers: { etag: head.etag, 'cache-control': head['cache-control'], ...TILE_CORS, ...extra } });
+    return new Response(head_ ? null : buf, { status: 200, headers: { ...head, ...TILE_CORS, ...extra } });
+  };
+  const cache = caches.default, key = new Request(`${url.origin}/tiles/${path}`), nkey = new Request(`${url.origin}/__cache/tneg/${path}`);
   try {
     const hit = await cache.match(key);
-    if (hit) return new Response(hit.body, { status: 200, headers: new Headers({ ...Object.fromEntries(hit.headers), ...TILE_CORS, 'x-tile-cache': 'HIT' }) });
+    if (hit) { const h = Object.fromEntries(hit.headers); return done(await hit.arrayBuffer(), h, { 'x-tile-cache': 'HIT' }); }
   } catch { /* kesh ishlamasa ham davom etamiz */ }
-  // qisqa manfiy kesh: o'lik provayder qayta-qayta urilmasin
-  const ng = NET.neg.get(path);
+  // qisqa manfiy kesh: o'lik provayder qayta-qayta urilmasin. `?b=1` — mijozning "Qayta urinish" tugmasi: manfiy kesh va o'chirgichni chetlab o'tadi
+  const bust = url.searchParams.has('b');
+  const ng = bust ? null : NET.neg.get(path);
   if (ng && ng.until > Date.now()) return tileFail(ng.status, 'plitka yo\'q', { 'retry-after': String(Math.ceil((ng.until - Date.now()) / 1000)), 'x-tile-cache': 'NEG' });
-  try {
+  if (!bust) try {
     const nh = await cache.match(nkey);
     if (nh) { const st = +nh.headers.get('x-neg-status') || 502; return tileFail(st, 'plitka yo\'q', { 'retry-after': '30', 'x-tile-cache': 'NEG' }); }
   } catch { /* */ }
 
-  const got = await fetchTileUp(env, style, z, x, y);
+  const got = await fetchTileUp(env, style, z, x, y, retina, bust);
   if (got.fail) {
-    const ttl = got.fail === 404 ? 120 : 30;
+    const ttl = got.fail === 404 ? 120 : 20;
     NET.neg.set(path, { status: got.fail, until: Date.now() + ttl * 1000 }); memCap(NET.neg, 2000);
     ctx.waitUntil(cache.put(nkey, new Response('x', { headers: { 'cache-control': `public, max-age=${ttl}`, 'x-neg-status': String(got.fail) } })).catch(() => {}));
     return tileFail(got.fail, 'plitka yo\'q', { 'retry-after': String(ttl), 'x-tile-src': 'none', 'x-tile-cache': 'MISS' });
   }
-  // zaxira manbadan (masalan dark -> osm) olingan plitka qisqa saqlanadi: asosiy manba tiklanganda o'zi tuzaladi
+  NET.neg.delete(path);
+  // zaxira manbadan (masalan voyager -> osm) olingan plitka qisqa saqlanadi: asosiy manba tiklanganda o'zi tuzaladi
   const ttl = got.fallback ? 600 : 604800;
-  const head = { 'content-type': got.ct, 'cache-control': `public, max-age=${ttl}${got.fallback ? '' : ', stale-while-revalidate=86400'}`, 'x-tile-src': got.src, 'content-length': String(got.buf.byteLength) };
+  const head = { 'content-type': got.ct, 'cache-control': `public, max-age=${ttl}${got.fallback ? '' : ', stale-while-revalidate=86400'}`, etag: etagOf(got.buf), 'x-tile-src': got.src, 'content-length': String(got.buf.byteLength) };
   ctx.waitUntil(cache.put(key, new Response(got.buf, { headers: head })).catch(() => {}));
-  return new Response(got.buf, { status: 200, headers: { ...head, ...TILE_CORS, 'x-tile-cache': 'MISS' } });
+  return done(got.buf, head, { 'x-tile-cache': 'MISS' });
 }
 
 /* ---------- /api/tilecheck: masofadan diagnostika ---------- */
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://lz4.overpass-api.de/api/interpreter'];
-const overpassUrls = env => env.OVERPASS_URL ? String(env.OVERPASS_URL).split(',').map(s => s.trim()).filter(Boolean) : OVERPASS;
+// Overpass endpointlari (haqiqiy, ommaviy): asosiy; private.coffee; kumi; lz4 (alohida server); mail.ru (MDH'da tez). Oxirgi muvaffaqiyatlisi birinchi sinaladi.
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://lz4.overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+const overpassUrls = env => {
+  const l = env.OVERPASS_URL ? String(env.OVERPASS_URL).split(',').map(s => s.trim()).filter(Boolean) : OVERPASS.slice();
+  const k = NET.ovp % l.length; return k ? l.slice(k).concat(l.slice(0, k)) : l;
+};
 const hostOf = u => { try { return new URL(u).host; } catch { return 'noma\'lum'; } };
 
 async function tilecheckRoute(env) {
@@ -818,7 +850,7 @@ async function tilecheckRoute(env) {
     let last = { ok: false, status: 0 };
     for (const id of TILE_CHAIN[style].own) {
       try {
-        const r = await fetchRead(tileUrl(env, id, tz, tx, ty), { headers: { 'User-Agent': UA_TILE, Accept: 'image/*' } }, 5000, 'none');
+        const r = await fetchRead(tileUrl(env, id, tz, tx, ty, false), { headers: { 'User-Agent': UA_TILE, Accept: 'image/*' } }, 5000, 'none');
         const ok = r.ok && (/^image\//.test(r.headers.get('content-type') || '') || !!env.TILE_STUB);
         last = { ok, status: r.status, extra: { src: id } };
         if (ok) break;
@@ -829,7 +861,7 @@ async function tilecheckRoute(env) {
   const ovpProbe = () => probe(async () => {
     const tried = [];
     let last = { ok: false, status: 0 };
-    for (const u of overpassUrls(env)) {
+    for (const u of overpassUrls(env).slice(0, 3)) {
       const t0 = Date.now();
       try {
         const r = await fetchRead(u, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': UA_OVP, accept: 'application/json' },
@@ -847,56 +879,32 @@ async function tilecheckRoute(env) {
   return json(body);
 }
 
-/* ---------- /api/roads: vektor yo'llar (Overpass -> soddalashtirilgan JSON) ---------- */
+/* ---------- /api/roads: vektor yo'llar (Overpass -> ixcham, oldindan serializatsiya qilingan bo'lak) ---------- */
 const REGION = { s: 34, w: 52, n: 48, e: 78 };   // O'rta Osiyo (ochiq proksi bo'lmasin)
-const MAX_SPAN = 0.12, MIN_SPAN = 0.001, MAX_BYTES = 400000;
+const MAX_SPAN = 0.12, MIN_SPAN = 0.001, MAX_BYTES = 400000, CELL_VER = 'v3', CELL_TTL = 7 * 86400e3;
 const ROAD_RANK = { motorway: 0, trunk: 1, primary: 2, secondary: 3, tertiary: 4, residential: 5, service: 6, path: 7 };
+const RANK_NAME = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'service', 'path'];
 const ROAD_CLASS = {
   motorway: 'motorway', motorway_link: 'motorway', trunk: 'trunk', trunk_link: 'trunk', primary: 'primary', primary_link: 'primary',
   secondary: 'secondary', secondary_link: 'secondary', tertiary: 'tertiary', tertiary_link: 'tertiary',
   residential: 'residential', unclassified: 'residential', living_street: 'residential', road: 'residential', pedestrian: 'residential',
   service: 'service', path: 'path', footway: 'path', cycleway: 'path', steps: 'path', track: 'path', bridleway: 'path',
 };
-// sath (tier): zoom bo'yicha sinflar to'plami. rep — soddalashtirish uchun vakil zoom
-const TIERS = [null, { maxRank: 2, parks: false, rep: 12 }, { maxRank: 4, parks: true, rep: 14 }, { maxRank: 6, parks: true, rep: 16 }, { maxRank: 7, parks: true, rep: 18 }];
+// sath (tier): zoom bo'yicha sinflar to'plami. rep — soddalashtirish uchun vakil zoom; cap — saqlanadigan bo'lak hajmi (bayt)
+const TIERS = [null, { maxRank: 2, parks: false, rep: 12, cap: 340000 }, { maxRank: 4, parks: true, rep: 14, cap: 340000 }, { maxRank: 6, parks: true, rep: 16, cap: 340000 }, { maxRank: 7, parks: true, rep: 18, cap: 340000 }];
 const tierOfZoom = z => z <= 12 ? 1 : z <= 14 ? 2 : z <= 16 ? 3 : 4;
-const STEPS = [500, 1000, 2000, 4000, 8000, 12000]; // to'r qadami (1e-5 daraja birligida): 0.005 ... 0.12
+// to'r qadami (1e-5 daraja birligida): 0.005 ... 0.12. Qadam qanchalik katta bo'lsa, shunchalik KAM sinf (CPU/hajm uchun):
+// <=0.01 -> hamma sinf (4 yoki 3, zoomga qarab), 0.02-0.04 -> tertiary gacha (2), undan katta -> faqat magistral/trunk/primary (1)
+const STEPS = [500, 1000, 2000, 4000, 8000, 12000];
+const maxTierOfStep = st => st <= 1000 ? 4 : st <= 4000 ? 2 : 1;
 const U5 = v => Math.round(v * 1e5);
 const r5 = v => Math.round(v * 1e5) / 1e5;
 const degPerPx = z => 360 / (256 * 2 ** z);
-const utf8len = s => { let n = s.length; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); if (c > 0x7f) n += c > 0x7ff ? 2 : 1; } return n; };
 class HttpErr extends Error { constructor(status, msg, extra) { super(msg); this.status = status; this.extra = extra; } }
 const errRes = (status, msg, headers = {}) => { const r = json({ error: msg }, status); for (const k in headers) r.headers.set(k, headers[k]); return r; };
 
-// Douglas-Peucker (iterativ, tsiklsiz). Koordinatalar [lat,lng]; x ni cos(lat) ga ko'paytiramiz (taxminan metrik)
-function dp(pts, tol) {
-  const n = pts.length; if (n < 3) return pts;
-  const k = Math.cos(pts[0][0] * Math.PI / 180), keep = new Uint8Array(n), t2 = tol * tol; keep[0] = keep[n - 1] = 1;
-  const st = [[0, n - 1]];
-  while (st.length) {
-    const [a, b] = st.pop();
-    const ax = pts[a][1] * k, ay = pts[a][0], dx = pts[b][1] * k - ax, dy = pts[b][0] - ay, l2 = dx * dx + dy * dy;
-    let dm = 0, ix = -1;
-    for (let i = a + 1; i < b; i++) {
-      const px = pts[i][1] * k - ax, py = pts[i][0] - ay;
-      let d2;
-      if (l2 === 0) d2 = px * px + py * py;
-      else { let t = (px * dx + py * dy) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t; const qx = px - t * dx, qy = py - t * dy; d2 = qx * qx + qy * qy; }
-      if (d2 > dm) { dm = d2; ix = i; }
-    }
-    if (dm > t2) { keep[ix] = 1; st.push([a, ix], [ix, b]); }
-  }
-  return pts.filter((_, i) => keep[i]);
-}
-// nuqtalar soni cheklovdan oshsa — tolerantlikni oshirib qayta soddalashtiramiz
-function simplify(pts, tol, max) {
-  let out = dp(pts, tol);
-  for (let i = 0; out.length > max && i < 8; i++) out = dp(pts, tol *= 2);
-  return out.map(p => [r5(p[0]), r5(p[1])]);
-}
 const same = (a, b) => a[0] === b[0] && a[1] === b[1];
-const extent = pts => { let s = 90, w = 180, n = -90, e = -180; for (const p of pts) { if (p[0] < s) s = p[0]; if (p[0] > n) n = p[0]; if (p[1] < w) w = p[1]; if (p[1] > e) e = p[1]; } return [s, w, n, e]; };
-// Multipolygon outer a'zolarini yopiq halqalarga yig'ish (chetki nuqtalar mos tushadi)
+// Multipolygon outer a'zolarini yopiq halqalarga yig'ish (chetki nuqtalar mos tushadi). Kamdan-kam (bir bo'lakda bir nechta relation)
 function stitch(ways) {
   const pool = ways.filter(w => w.length > 1).map(w => w.slice()), rings = [];
   while (pool.length) {
@@ -914,7 +922,27 @@ function stitch(ways) {
   return rings;
 }
 
-// Bitta bo'lak (cell) uchun Overpass so'rovi: faqat shu sathdagi sinflar
+// Arzon O(n) siyraklashtirish: oldingi saqlangan nuqtadan tol dan yaqin nuqtalar tashlanadi; oxirgi nuqta har doim saqlanadi (yopiq halqa yopiq qoladi).
+// Natija: "[[lat,lon],...]" satri (oraliq massivsiz). Nuqta soni max dan oshsa, tolerantlik 4x oshirib qayta uriniladi. Kirish: [{lat,lon}|null]
+function lineStr(g, tol2, k, max) {
+  for (let pass = 0; pass < 4; pass++, tol2 *= 4) {
+    let out = '', n = 0, la0 = 0, lo0 = 0, pl = 0, po = 0, pend = false;
+    for (let i = 0; i < g.length; i++) {
+      const q = g[i]; if (!q) continue;
+      const la = q.lat, lo = q.lon;
+      if (n === 0) { out = '[' + r5(la) + ',' + r5(lo) + ']'; n = 1; la0 = la; lo0 = lo; continue; }
+      const dy = la - la0, dx = (lo - lo0) * k;
+      if (dy * dy + dx * dx >= tol2) { out += ',[' + r5(la) + ',' + r5(lo) + ']'; n++; la0 = la; lo0 = lo; pend = false; }
+      else { pl = la; po = lo; pend = true; }
+    }
+    if (pend) { out += ',[' + r5(pl) + ',' + r5(po) + ']'; n++; }
+    if (n <= max) return n >= 2 ? '[' + out + ']' : null;
+  }
+  return null;
+}
+const nodesOf = pts => pts.map(p => ({ lat: p[0], lon: p[1] }));
+
+// Bitta bo'lak (cell) uchun Overpass so'rovi: faqat shu sathdagi sinflar. Chegara tartibi (s,w,n,e); `out geom` — ways uchun geometry[], relation uchun members[].geometry
 function cellQuery(c) {
   const T = TIERS[c.t], bb = `(${c.s.toFixed(5)},${c.w.toFixed(5)},${c.n.toFixed(5)},${c.e.toFixed(5)})`;
   const hw = Object.keys(ROAD_CLASS).filter(k => ROAD_RANK[ROAD_CLASS[k]] <= T.maxRank).join('|');
@@ -925,86 +953,125 @@ function cellQuery(c) {
     `rel["natural"="water"]["type"="multipolygon"]${bb};`,
   ];
   if (T.parks) q.push(`way["leisure"="park"]${bb};`, `rel["leisure"="park"]["type"="multipolygon"]${bb};`);
-  return `[out:json][timeout:20][maxsize:67108864];(${q.join('')});out geom;`;
+  return `[out:json][timeout:10][maxsize:33554432];(${q.join('')});out geom;`;
 }
 
-// Overpass JSON -> ixcham bo'lak: {roads:[{i,c,n,p}], water:[{i,p}], parks:[{i,p}]}  (i — dedupe uchun, javobda yo'q)
+// Overpass JSON -> saqlanadigan bo'lak satri. Tuzilma: 10 qator ('\n' bilan): 0..7 yo'l sinflari (elementlar ',' bilan), 8 suv, 9 parklar; 10-qator meta JSON.
+// (JSON.stringify '\n' ni hech qachon xom holda chiqarmaydi, shuning uchun ajratuvchi xavfsiz.) Keshdan o'qishda faqat split/join — parse yo'q.
 function processCell(elements, c) {
-  const T = TIERS[c.t], k = Math.cos((c.s + c.n) / 2 * Math.PI / 180), px = degPerPx(T.rep) * k;
-  const roads = [], water = [], parks = [];
-  const geo = g => (g || []).filter(Boolean).map(q => [q.lat, q.lon]);
-  const nameOf = tg => clean(tg['name:uz'] || tg.name || '', 60);
-  const poly = (pts, id, into) => {
-    if (pts.length < 4 || !same(pts[0], pts[pts.length - 1])) return;
-    const ex = extent(pts); if (Math.max(ex[2] - ex[0], (ex[3] - ex[1]) * k) < px * 5) return; // juda mayda
-    const p = simplify(pts, px * 0.7, 1500); if (p.length >= 4) into.push({ i: id, p });
+  const T = TIERS[c.t], k = Math.cos((c.s + c.n) / 2 * Math.PI / 180), px = degPerPx(T.rep) * k, tol2 = (px * 0.7) ** 2;
+  const rk = [[], [], [], [], [], [], [], []], water = [], parks = [];
+  const polyStr = (g, into, tol) => {
+    const a = g[0], b = g[g.length - 1]; if (g.length < 4 || !a || !b || a.lat !== b.lat || a.lon !== b.lon) return;
+    const s = lineStr(g, tol, k, 1500); if (s) into.push(s);
+  };
+  const small = (bd, g, f) => { // juda mayda elementlarni tashlash (ekranda ko'rinmaydi)
+    if (bd) return Math.max(bd.maxlat - bd.minlat, (bd.maxlon - bd.minlon) * k) < px * f;
+    return g.length < 2;
   };
   for (const el of elements) {
     const tg = el.tags || {};
-    if (el.type === 'way' && el.geometry) {
-      const pts = geo(el.geometry); if (pts.length < 2) continue;
+    if (el.type === 'way' && el.geometry && el.geometry.length > 1) {
+      const g = el.geometry;
       if (tg.highway) {
-        const cl = ROAD_CLASS[tg.highway]; if (!cl || ROAD_RANK[cl] > T.maxRank) continue;
-        const ex = extent(pts); if (Math.max(ex[2] - ex[0], (ex[3] - ex[1]) * k) < px * 1.5) continue;
-        const p = simplify(pts, px * 0.7, 600); if (p.length >= 2) roads.push({ i: 'w' + el.id, c: cl, n: nameOf(tg), p });
+        const cl = ROAD_CLASS[tg.highway]; if (!cl) continue; const r = ROAD_RANK[cl]; if (r > T.maxRank) continue;
+        if (small(el.bounds, g, 1.5)) continue;
+        const s = lineStr(g, tol2, k, 600); if (!s) continue;
+        const nm = clean(tg['name:uz'] || tg.name || '', 60);
+        rk[r].push(`{"c":"${cl}"${nm ? `,"n":${JSON.stringify(nm)}` : ''},"p":${s}}`);
       } else if (tg.waterway === 'river' || tg.waterway === 'canal') {
-        const ex = extent(pts); if (Math.max(ex[2] - ex[0], (ex[3] - ex[1]) * k) < px * 3) continue;
-        const p = simplify(pts, px * 0.7, 800); if (p.length >= 2) water.push({ i: 'w' + el.id, p });
-      } else if (tg.waterway === 'riverbank' || tg.natural === 'water') poly(pts, 'w' + el.id, water);
-      else if (tg.leisure === 'park' && T.parks) poly(pts, 'w' + el.id, parks);
+        if (small(el.bounds, g, 3)) continue;
+        const s = lineStr(g, tol2, k, 800); if (s) water.push(s);
+      } else if (tg.waterway === 'riverbank' || tg.natural === 'water') { if (!small(el.bounds, g, 5)) polyStr(g, water, tol2); }
+      else if (tg.leisure === 'park' && T.parks) { if (!small(el.bounds, g, 5)) polyStr(g, parks, tol2); }
     } else if (el.type === 'relation' && Array.isArray(el.members) && (tg.natural === 'water' || (tg.leisure === 'park' && T.parks))) {
-      const outer = el.members.filter(m => m.type === 'way' && m.role !== 'inner' && m.geometry).slice(0, 300).map(m => geo(m.geometry));
-      stitch(outer).forEach((ring, j) => poly(ring, `r${el.id}#${j}`, tg.natural === 'water' ? water : parks));
+      const outer = el.members.filter(m => m.type === 'way' && m.role !== 'inner' && m.geometry).slice(0, 300).map(m => m.geometry.filter(Boolean).map(q => [q.lat, q.lon]));
+      for (const ring of stitch(outer)) polyStr(nodesOf(ring), tg.natural === 'water' ? water : parks, tol2);
     }
   }
-  return { v: 1, roads, water, parks };
+  // hajm limiti (muhimlik tartibida): magistral -> primary -> suv -> parklar -> secondary ... -> yo'lak. Sinf ichida uzunroqlari oldin.
+  const groups = [...rk, water.slice(0, 160), parks.slice(0, 160)], order = [0, 1, 2, 8, 9, 3, 4, 5, 6, 7], out = new Array(10).fill('');
+  let used = 0, trunc = 0;
+  for (const gi of order) {
+    let arr = groups[gi]; if (!arr.length) continue;
+    let tot = 0; for (const s of arr) tot += s.length + 1;
+    if (used + tot > T.cap) { arr = arr.slice().sort((a, b) => b.length - a.length); const keep = []; for (const s of arr) { if (used + s.length + 1 > T.cap) { trunc = 1; continue; } used += s.length + 1; keep.push(s); } out[gi] = keep.join(','); }
+    else { used += tot; out[gi] = arr.join(','); }
+  }
+  return out.join('\n') + '\n' + `{"t":${c.t},"x":${trunc}}`;
 }
 
-// Overpass'ga ketma-ket murojaat: har biri ~8s; 429/5xx/timeout/runtime error -> keyingisi
+// Overpass'ga ketma-ket murojaat: har biri ~8s; 429/5xx/timeout/runtime error -> keyingisi. Oxirgi ishlagan endpoint keyingi safar birinchi.
 async function overpass(env, ql) {
-  const t0 = Date.now(), body = 'data=' + encodeURIComponent(ql);
-  for (const u of overpassUrls(env)) {
-    if (Date.now() - t0 > 24000) break;
+  const t0 = Date.now(), body = 'data=' + encodeURIComponent(ql), urls = overpassUrls(env), base = NET.ovp;
+  let tried = 0;
+  for (let i = 0; i < urls.length; i++) {
+    const u = urls[i];
+    if (Date.now() - t0 > 20000 || tried >= 3) break;
     if (brkOpen(u)) continue;
+    tried++;
     try {
-      const r = await fetchRead(u, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': UA_OVP, accept: 'application/json' }, body }, 8000, 'text');
+      const r = await fetchRead(u, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': UA_OVP, accept: 'application/json' }, body }, tried === 1 ? 8000 : 6500, 'text');
       if (!r.ok) { if (r.status === 429 || r.status >= 500) brkFail(u); continue; }
       const j = JSON.parse(r.text);
       if (!Array.isArray(j.elements) || (j.remark && /runtime error|timed out|out of memory/i.test(j.remark))) { brkFail(u); continue; }
-      brkOk(u); return j;
+      brkOk(u); NET.ovp = (base + i) % urls.length; return j;
     } catch { brkFail(u); }
   }
   throw new HttpErr(502, "Yo'llar serveri hozircha javob bermadi, birozdan so'ng urinib ko'ring", { 'retry-after': '10' });
 }
 
-// Foydalanuvchiga ko'ra cheklov: 5 daqiqada ko'pi bilan 240 ta YANGI (keshda yo'q, Overpass'ga boriladigan) bo'lak; keshdagilar hisobga kirmaydi
+// Foydalanuvchiga ko'ra cheklov: 5 daqiqada ko'pi bilan 400 ta YANGI (keshda yo'q, Overpass'ga boriladigan) bo'lak; keshdagilar hisobga kirmaydi
 function rlTake(uid, n) {
   const now = Date.now(); let b = NET.rl.get(uid);
   if (!b || now - b.t0 > 300000) b = { t0: now, n: 0 };
   b.n += n; NET.rl.set(uid, b); memCap(NET.rl, 2000);
-  return b.n <= 240;
+  return b.n <= 400;
 }
 
-async function cellFromCache(url, c, key) {
+/* Bo'laklar keshi: xotira LRU (isolyat) -> D1 jadvali map_cells (barcha isolyat/foydalanuvchilar uchun, 7 kun) -> Overpass. Jadval birinchi ishlatilganda yaratiladi. */
+const cellKey = c => `${CELL_VER}/${c.t}/${c.st}/${c.i}/${c.j}`;
+async function d1Ensure(env) {
+  if (NET.d1t) return;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS map_cells(k TEXT PRIMARY KEY, v TEXT NOT NULL, at INTEGER NOT NULL)').run();
+  NET.d1t = true;
+}
+async function cellFromStore(env, key) {
   const mem = NET.cells.get(key);
-  if (mem && Date.now() - mem.at < 3600e3) { NET.cells.delete(key); NET.cells.set(key, mem); return { cell: JSON.parse(mem.s), via: 'mem' }; }
+  if (mem && Date.now() - mem.at < 3600e3) { NET.cells.delete(key); NET.cells.set(key, mem); return { s: mem.s, via: 'mem' }; }
+  if (!env.DB || Date.now() < NET.d1bad) return null;
   try {
-    const hit = await caches.default.match(cacheKey(url, `roads/v1/${key}`));
-    if (hit) { const s = await hit.text(); NET.cells.set(key, { s, at: Date.now() }); memCap(NET.cells, 24); return { cell: JSON.parse(s), via: 'cache' }; }
-  } catch { /* */ }
+    const r = await env.DB.prepare('SELECT v, at FROM map_cells WHERE k=?').bind(key).first();
+    NET.d1t = true;
+    if (r && Date.now() - r.at < CELL_TTL) { NET.cells.set(key, { s: r.v, at: Date.now() }); memCap(NET.cells, 40); return { s: r.v, via: 'db' }; }
+  } catch (e) {
+    if (/no such table/i.test(String(e && e.message))) { try { await d1Ensure(env); } catch { NET.d1bad = Date.now() + 60000; } }
+    else NET.d1bad = Date.now() + 60000;
+  }
   return null;
 }
-async function cellFromUpstream(env, ctx, url, c, key) {
+async function d1Put(env, key, s) {
+  if (!env.DB || Date.now() < NET.d1bad) return;
+  try {
+    await d1Ensure(env);
+    await env.DB.prepare('INSERT OR REPLACE INTO map_cells(k,v,at) VALUES(?,?,?)').bind(key, s, Date.now()).run();
+    if (++NET.d1w % 40 === 0) { // vaqti-vaqti bilan tozalash: eskirganlar va 3000 tadan ortig'i
+      await env.DB.prepare('DELETE FROM map_cells WHERE at<?').bind(Date.now() - CELL_TTL - 86400e3).run();
+      await env.DB.prepare('DELETE FROM map_cells WHERE k IN (SELECT k FROM map_cells ORDER BY at DESC LIMIT -1 OFFSET 3000)').run();
+    }
+  } catch { NET.d1bad = Date.now() + 60000; }
+}
+async function cellFromUpstream(env, ctx, c, key) {
   const ng = NET.neg.get('r' + key);
   if (ng && ng.until > Date.now()) throw new HttpErr(502, "Yo'llar serveri hozircha javob bermadi, birozdan so'ng urinib ko'ring", { 'retry-after': '10' });
   let j;
   try { j = await overpass(env, cellQuery(c)); }
   catch (e) { NET.neg.set('r' + key, { until: Date.now() + 8000 }); memCap(NET.neg, 2000); throw e; } // juda qisqa manfiy kesh (8s)
-  const cell = processCell(j.elements, c), s = JSON.stringify(cell);
-  NET.cells.set(key, { s, at: Date.now() }); memCap(NET.cells, 24);
-  const put = caches.default.put(cacheKey(url, `roads/v1/${key}`), new Response(s, { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=604800' } })).catch(() => {});
+  const s = processCell(j.elements, c);
+  NET.cells.set(key, { s, at: Date.now() }); memCap(NET.cells, 40);
+  const put = d1Put(env, key, s);
   if (ctx && ctx.waitUntil) ctx.waitUntil(put);
-  return { cell, via: 'up' };
+  return { s, via: 'up' };
 }
 async function mapPool(items, n, fn) {
   const out = new Array(items.length); let k = 0;
@@ -1012,18 +1079,18 @@ async function mapPool(items, n, fn) {
   return out;
 }
 
-// Diapazonni kesish: chiziqni oyna (padded bbox) bilan kesishgan kesmalar bo'yicha bo'laklarga ajratamiz
-function clipLine(p, win) {
-  const out = []; let run = [];
-  for (let i = 0; i < p.length - 1; i++) {
-    const a = p[i], b = p[i + 1];
-    const hit = Math.min(a[0], b[0]) <= win[2] && Math.max(a[0], b[0]) >= win[0] && Math.min(a[1], b[1]) <= win[3] && Math.max(a[1], b[1]) >= win[1];
-    if (hit) { if (!run.length) run.push(a); run.push(b); } else { if (run.length > 1) out.push(run); run = []; }
+// Bo'laklarni birlashtirish (satr yig'ish; JSON.parse yo'q). Hajm limiti: muhimlik tartibida (sinf 0..2, suv, parklar, sinf 3..7), bo'laklar orasida teng.
+function composeRoads(cells, bbox, z, t) {
+  const parts = cells.map(c => c.s.split('\n')), order = [0, 1, 2, 8, 9, 3, 4, 5, 6, 7], pick = [[], [], [], [], [], [], [], [], [], []];
+  let used = 0, trunc = parts.some(p => { try { return JSON.parse(p[10]).x === 1; } catch { return false; } });
+  for (const gi of order) for (const p of parts) {
+    const s = p[gi]; if (!s) continue;
+    if (used + s.length + 1 > MAX_BYTES - 400) { trunc = true; continue; }
+    used += s.length + 1; pick[gi].push(s);
   }
-  if (run.length > 1) out.push(run);
-  return out;
+  const roads = []; for (let r = 7; r >= 0; r--) if (pick[r].length) roads.push(pick[r].join(',')); // chizish tartibi: mayda yo'llar birinchi, magistral oxirgi (ustida)
+  return `{"v":1,"bbox":[${bbox.join(',')}],"roads":[${roads.join(',')}],"water":[${pick[8].join(',')}],"parks":[${pick[9].join(',')}],"z":${z},"t":${t}${trunc ? ',"trunc":true' : ''}}`;
 }
-const touches = (ex, win) => ex[0] <= win[2] && ex[2] >= win[0] && ex[1] <= win[3] && ex[3] >= win[1];
 
 async function roadsRoute(env, url, ctx, user) {
   try {
@@ -1042,60 +1109,29 @@ async function roadsRoute(env, url, ctx, user) {
     if (n - s < MIN_SPAN) { const c = (s + n) / 2; s = c - MIN_SPAN / 2; n = c + MIN_SPAN / 2; }
     if (e - w < MIN_SPAN) { const c = (w + e) / 2; w = c - MIN_SPAN / 2; e = c + MIN_SPAN / 2; }
 
-    // sath: zoom bo'yicha, lekin bbox juda katta bo'lsa pastroq (Overpass yuki cheklanadi)
+    // to'r qadami: bbox 2x2 bo'lakdan oshmasin; sath: zoom bo'yicha, lekin qadam kattalashgani sari pastroq (Overpass yuki va CPU cheklanadi)
     const span = Math.max(n - s, e - w);
-    const t = Math.min(tierOfZoom(z), span <= 0.04 + 1e-6 ? 4 : span <= 0.08 + 1e-6 ? 3 : 2);
-    // to'r qadami: bbox 2x2 bo'lakdan oshmasin
     const st = STEPS.find(v => v >= Math.ceil(span * 1e5 - 1e-6)) || STEPS[STEPS.length - 1];
+    const t = Math.min(tierOfZoom(z), maxTierOfStep(st));
     const i0 = Math.floor(U5(s) / st), i1 = Math.floor((U5(n) - 1) / st), j0 = Math.floor(U5(w) / st), j1 = Math.floor((U5(e) - 1) / st);
     const cells = [];
-    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) cells.push({ t, st, i, j, s: i * st / 1e5, w: j * st / 1e5, n: (i + 1) * st / 1e5, e: (j + 1) * st / 1e5, key: `${t}/${st}/${i}/${j}` });
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) cells.push({ t, st, i, j, s: i * st / 1e5, w: j * st / 1e5, n: (i + 1) * st / 1e5, e: (j + 1) * st / 1e5 });
     if (cells.length > 4) throw new HttpErr(400, 'bbox juda katta');
+    for (const c of cells) c.key = cellKey(c);
 
-    // 1) keshdan, 2) yetishmaganlarini Overpass'dan (parallel 2 ta)
-    const got = await mapPool(cells, 2, c => cellFromCache(url, c, c.key));
+    // 1) xotira/D1 keshidan, 2) yetishmaganlarini Overpass'dan (parallel 2 ta)
+    const got = await mapPool(cells, 2, c => cellFromStore(env, c.key));
     const missing = cells.filter((_, i) => !got[i]);
     if (missing.length && !rlTake(user.id, missing.length)) throw new HttpErr(429, "So'rovlar juda ko'p, birozdan so'ng urinib ko'ring", { 'retry-after': '30' });
-    await mapPool(missing, 2, async c => { const r = await cellFromUpstream(env, ctx, url, c, c.key); got[cells.indexOf(c)] = r; });
+    await mapPool(missing, 2, async c => { got[cells.indexOf(c)] = await cellFromUpstream(env, ctx, c, c.key); });
 
-    // bo'laklarni birlashtirish (id bo'yicha dedupe), oynaga kesish
-    const U = { s: cells[0].s, w: cells[0].w, n: cells[cells.length - 1].n, e: cells[cells.length - 1].e };
-    const pad = Math.max(n - s, e - w) * 0.1;
-    const win = [Math.max(s - pad, U.s, REGION.s), Math.max(w - pad, U.w, REGION.w), Math.min(n + pad, U.n, REGION.n), Math.min(e + pad, U.e, REGION.e)];
-    const seen = new Set(), items = [];
-    for (const { cell } of got) {
-      for (const r of cell.roads) {
-        if (seen.has(r.i)) continue; seen.add(r.i);
-        if (!touches(extent(r.p), win)) continue;
-        for (const p of clipLine(r.p, win)) items.push({ prio: ROAD_RANK[r.c], kind: 0, len: p.length, str: JSON.stringify({ c: r.c, n: r.n, p }), rank: ROAD_RANK[r.c] });
-      }
-      for (const [list, kind, prio] of [[cell.water, 1, 2.5], [cell.parks, 2, 4.5]]) {
-        for (const r of list) {
-          if (seen.has(r.i)) continue; seen.add(r.i);
-          if (!touches(extent(r.p), win)) continue;
-          items.push({ prio, kind, len: r.p.length, str: JSON.stringify(r.p) });
-        }
-      }
-    }
-    // hajm limiti: muhimlik tartibida (magistral -> ... -> yo'lak), bir xil sinfda uzunroqlari oldin
-    items.sort((a, b) => a.prio - b.prio || b.len - a.len);
-    const budget = MAX_BYTES - 400; let bytes = 0, cut = Infinity, trunc = false;
-    const keep = [];
-    for (const it of items) {
-      if (it.prio > cut) break;
-      const sz = utf8len(it.str) + 1;
-      if (bytes + sz > budget) { trunc = true; cut = it.prio; continue; }
-      bytes += sz; keep.push(it);
-    }
-    const roads = keep.filter(i => i.kind === 0).sort((a, b) => b.rank - a.rank); // chizish tartibi: mayda yo'llar birinchi, magistral oxirgi (ustida)
-    const water = keep.filter(i => i.kind === 1), parks = keep.filter(i => i.kind === 2);
-    const bbox = [r5(win[0]), r5(win[1]), r5(win[2]), r5(win[3])];
-    const out = `{"v":1,"bbox":[${bbox.join(',')}],"roads":[${roads.map(i => i.str).join(',')}],"water":[${water.map(i => i.str).join(',')}],"parks":[${parks.map(i => i.str).join(',')}],"z":${z},"t":${t}${trunc ? ',"trunc":true' : ''}}`;
+    const bbox = [r5(cells[0].s), r5(cells[0].w), r5(cells[cells.length - 1].n), r5(cells[cells.length - 1].e)];
     const hits = got.filter(g => g.via !== 'up').length;
+    const out = composeRoads(got, bbox, z, t);
     return new Response(out, { status: 200, headers: {
-      'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, max-age=600',
+      'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, max-age=21600',
       'x-roads-cells': String(cells.length), 'x-roads-hit': String(hits), 'x-roads-cache': hits === cells.length ? 'HIT' : hits ? 'PARTIAL' : 'MISS',
-      'x-roads-bytes': String(utf8len(out)), 'x-roads-src': got.map(g => g.via).join(','),
+      'x-roads-bytes': String(out.length), 'x-roads-src': got.map(g => g.via).join(','),
     } });
   } catch (err) {
     if (err instanceof HttpErr) return errRes(err.status, err.message, err.extra);

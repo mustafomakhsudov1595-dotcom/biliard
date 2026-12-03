@@ -31,9 +31,14 @@
 .hm-empty p{margin:0 0 20px;color:var(--sub);font-size:15px;line-height:1.45}
 .hm-empty.err .hm-e-ic{color:#ff6b61;background:radial-gradient(circle at 50% 35%,rgba(255,69,58,.25),rgba(255,69,58,.04) 70%);border-color:rgba(255,69,58,.35);box-shadow:0 0 44px rgba(255,69,58,.2),inset 0 1px 0 rgba(255,255,255,.12)}
 .hm-empty .btn{display:inline-block;width:auto;padding:12px 24px}
+.hm-e-act{display:flex;flex-direction:column;align-items:center;gap:10px}
+/* toast: left:50% bilan shrink-to-fit kengligi ekranning yarmigacha qisqarardi (matn 4 qatorga o'rab ketardi) */
+.toast{width:max-content;max-width:min(90%,420px);text-align:center}
+.hm-e-act .btn{min-width:200px;max-width:100%}
 
 /* .rise: animatsiya tugagach holat qaytadi (fill: backwards) — aks holda :active transform ishlamaydi */
 .hm .rise{opacity:1;animation:rise .6s var(--ease) backwards;animation-delay:calc(var(--i,0)*65ms)}
+.hm-still .rise,.hm-still .hm-ini{animation:none}
 
 /* ---------- HEADER ---------- */
 .hm-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(16px + var(--st)) 16px 0}
@@ -112,7 +117,7 @@
 .hm-tbadge{position:absolute;left:10px;top:10px;padding:4px 10px;font-size:12px}
 .hm-mini-off{position:absolute;left:10px;bottom:10px;padding:4px 9px;border-radius:10px;background:linear-gradient(135deg,#ff453a,#ff8a3d);color:#fff;font-size:12.5px;font-weight:850;box-shadow:0 6px 16px rgba(255,69,58,.45)}
 .hm-tb{padding:12px 14px 14px}
-.hm-tn{display:flex;align-items:center;gap:6px;font-size:17px;font-weight:800;letter-spacing:-.02em}
+.hm-tn{display:flex;align-items:center;gap:6px;font-size:17px;font-weight:800;letter-spacing:-.02em;min-width:0}
 .hm-tn>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .hm-ts{margin-top:1px;color:var(--sub);font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hm-tr{margin-top:8px}
@@ -124,6 +129,8 @@
 /* ---------- KATTA KARTOCHKA ---------- */
 .hm-card{position:relative;margin:0 16px 20px;border-radius:30px;overflow:hidden;cursor:pointer;background:#101018;border:1px solid var(--stroke);box-shadow:0 20px 48px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.08);transition:transform .35s var(--spring),box-shadow .3s,border-color .3s}
 .hm-card:active{transform:scale(.975)}
+.hm-card:focus-visible,.hm-tc:focus-visible,.hm-ai:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.hm-card.hm-out{height:0!important;margin-bottom:0;opacity:0;transform:scale(.94);border-width:0;pointer-events:none;transition:height .36s var(--ease),margin .36s var(--ease),opacity .28s,transform .3s}
 .hm-card.gold{border-color:rgba(246,196,83,.6);box-shadow:0 0 0 1px rgba(246,196,83,.3),0 22px 54px rgba(246,150,30,.24),inset 0 1px 0 rgba(255,255,255,.1)}
 .hm-ph{position:relative;height:244px;overflow:hidden;background:#14141c}
 .hm-ph .hm-scrim{background:linear-gradient(180deg,rgba(7,7,11,.55) 0%,rgba(7,7,11,0) 30%,rgba(16,16,24,.1) 46%,rgba(16,16,24,.86) 82%,#101018 100%)}
@@ -136,17 +143,18 @@
 .hm-ribbon span{position:absolute;top:21px;right:-34px;width:140px;transform:rotate(45deg);text-align:center;padding:6px 0;background:linear-gradient(135deg,#ff453a,#ff8a3d);color:#fff;font-weight:850;font-size:14px;letter-spacing:.03em;box-shadow:0 8px 18px rgba(255,69,58,.5)}
 .hm-ribbon span:before{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.5) 50%,transparent 65%);animation:shine 3.4s ease-in-out infinite}
 .hm-ov{position:absolute;left:18px;right:74px;bottom:16px;z-index:2}
-.hm-nm{display:flex;align-items:center;gap:7px;font-size:24px;line-height:1.12;font-weight:800;letter-spacing:-.03em;color:#fff;text-shadow:0 2px 14px rgba(0,0,0,.55)}
-.hm-nm>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.hm-nm{display:flex;align-items:flex-start;gap:7px;font-size:24px;line-height:1.12;font-weight:800;letter-spacing:-.03em;color:#fff;text-shadow:0 2px 14px rgba(0,0,0,.55)}
+.hm-nm>span:first-child{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;min-width:0}
+.hm-nm .hm-ver{margin-top:3px}
 .hm-shop{margin-top:3px;color:rgba(255,255,255,.78);font-size:14px;font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 1px 8px rgba(0,0,0,.6)}
 .hm-heart.heart{right:14px;bottom:14px;width:46px;height:46px;background:rgba(10,10,16,.5);border-color:rgba(255,255,255,.22)}
 .hm-heart.heart.on{color:#ff4d6d;background:rgba(255,77,109,.16);border-color:rgba(255,77,109,.5);box-shadow:0 0 22px rgba(255,77,109,.35)}
 .hm-heart.heart:active{transform:scale(.82)}
 .hm-body{padding:12px 18px 18px;background:linear-gradient(180deg,transparent,rgba(255,255,255,.035))}
 .hm-r1{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.hm-addr{display:flex;align-items:center;gap:7px;margin-top:11px;color:var(--sub);font-size:14px}
-.hm-addr .ic{color:var(--mute);flex:none}
-.hm-addr>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hm-addr{display:flex;align-items:flex-start;gap:7px;margin-top:11px;color:var(--sub);font-size:14px;line-height:1.35}
+.hm-addr .ic{color:var(--mute);flex:none;margin-top:2px}
+.hm-addr>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;min-width:0}
 .hm-r3{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid rgba(255,255,255,.08)}
 .hm-pr small{display:block;font-size:11.5px;letter-spacing:.04em;color:var(--mute);margin-bottom:1px}
 .hm-pr{font-size:15px;font-weight:700;min-width:0}
@@ -170,3 +178,14 @@
 .hm-sk-rail{display:flex;gap:14px;padding:0 16px;margin-bottom:18px;overflow:hidden}
 .hm-sk-s{flex:none;width:238px;margin:0}
 .hm-sk-s .hm-sk-ph{height:190px}
+
+/* ---------- kamaytirilgan harakat (prefers-reduced-motion): faqat statik holat ---------- */
+@media (prefers-reduced-motion:reduce){
+  .hm-tc:before{animation:none;transform:translate(-50%,-50%)}
+  .hm-top:before,.hm-logo:after,.hm-ai:before,.hm-ribbon span:before{animation:none;opacity:0}
+  .hm-card .badge.open:before,.hm-tc .badge.open:before{animation:none}
+  .hm-e-ic{animation:none}
+  .hm-sk:after,.hm-sk-sh i:after{animation:none;opacity:0}
+  .hm-img,.hm-card,.hm-tc,.hm-go,.hm-go .ic{transition:none}
+  .hm-card.hm-out{transition:none}
+}

@@ -56,8 +56,26 @@ const ICONS={
  info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
  lock:'<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
  moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+ alert:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',
+ 'wifi-off':'<path d="M12 20h.01M8.5 16.43a5 5 0 0 1 7 0M5 12.86a10 10 0 0 1 5.17-2.7M19 12.86a10 10 0 0 0-2.01-1.52M2 8.82a15 15 0 0 1 4.18-2.64M22 8.82a15 15 0 0 0-11.29-3.76M2 2l20 20"/>',
+ 'check-circle':'<circle cx="12" cy="12" r="10"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/>',
+ 'x-circle':'<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/>',
+ copy:'<rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/>',
+ external:'<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+ minus:'<path d="M5 12h14"/>',
+ more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+ eye:'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+ 'chevron-up':'<path d="m18 15-6-6-6 6"/>',
+ 'arrow-left':'<path d="M19 12H5M12 19l-7-7 7-7"/>',
+ filter:'<path d="M3 5h18l-7 8.5V20l-4-2v-4.5z"/>',
+ tag:'<path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82Z"/><path d="M7 7h.01"/>',
 };
+
+/* Ikonka nomi -> standart aria-label (ikonka-faqat tugmalar uchun; core.js autoLabel ishlatadi). RU tarjimasi core.js da. */
+const IC_LABEL={'chevron-left':'Orqaga','arrow-left':'Orqaga','x':'Yopish','heart':'Sevimli','heart-fill':'Sevimli','share':'Ulashish','phone':"Qo'ng'iroq",search:'Qidirish',locate:'Mening joylashuvim',list:"Ro'yxat",layers:'Xarita uslubi',plus:"Qo'shish",minus:'Kamaytirish',trash:"O'chirish",edit:'Tahrirlash',navigation:"Yo'nalish",refresh:'Yangilash',bell:'Eslatmalar',camera:'Rasm tanlash',check:'Tasdiqlash','chevron-right':'Keyingisi','chevron-down':'Ochish','chevron-up':'Yopish',copy:'Nusxa olish',link:'Havola',qr:'QR-kod',more:'Yana',external:'Ochish',filter:'Filtr',telegram:'Telegram'};
+/* Chiziq qalinligi: ekrandagi qalinlik ~1.75px da ushlanadi (kichik ikonka ingichka bo'lib qolmasin, katta ikonka qo'pol bo'lmasin). */
 function icon(name,size=22,cls=''){
   const fill=name.endsWith('-fill'),n=fill?name.slice(0,-5):name;
-  return `<svg class="ic ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill?'currentColor':'none'}" stroke="currentColor" stroke-width="${fill?1.4:1.9}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]||''}</svg>`;
+  const sw=fill?1.4:Math.round(Math.min(2.4,Math.max(1.5,42/size))*100)/100;
+  return `<svg class="ic ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill?'currentColor':'none'}" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" data-ic="${n}">${ICONS[n]||''}</svg>`;
 }
