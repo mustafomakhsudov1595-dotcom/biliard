@@ -38,7 +38,7 @@ SLOTS = [
     "05:00–08:00", "08:00–11:00", "11:00–14:00",
     "14:00–17:00", "17:00–20:00", "20:00–23:00",
 ]
-KIND_NAMES = {"seat": "🪑 Joy bron", "taxi": "🚖 Butun taxi", "parcel": "📦 Jo'natma"}
+KIND_NAMES = {"seat": "💺 Joy bron", "taxi": "🚖 Salon taxi", "parcel": "📦 Jo'natma"}
 STATUS_NAMES = {
     "new": "🟡 Kutilmoqda",
     "confirmed": "🟢 Qabul qilindi",

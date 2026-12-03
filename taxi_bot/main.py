@@ -36,7 +36,7 @@ async def main():
     try:
         await bot.set_my_short_description("🚖 Toshkent ⇄ Xorazm: joy bron, taxi va jo'natma")
         await bot.set_my_description(
-            "Toshkent ⇄ Xorazm yo'nalishida joy bron qilish, butun taxi buyurtma va jo'natma yuborish.\n"
+            "Toshkent ⇄ Xorazm yo'nalishida joy bron qilish, salon taxi buyurtma va jo'natma yuborish.\n"
             "Tez, qulay, 24/7. Boshlash uchun START bosing.")
     except Exception:
         pass

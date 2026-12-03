@@ -11,7 +11,7 @@ LINE = "─────────────"
 UZ_TZ = timezone(timedelta(hours=5))
 RIDE_STEPS = ["route", "date", "slot", "pax", "from_d", "from_t", "to_d", "confirm"]
 PARCEL_STEPS = ["route", "date", "ptype", "from_d", "from_t", "to_d", "to_t", "what", "receiver", "confirm"]
-TITLES = {"seat": "🪑 Joy bron", "taxi": "🚖 Butun taxi", "parcel": "📦 Jo'natma"}
+TITLES = {"seat": "💺 Joy bron", "taxi": "🚖 Salon taxi", "parcel": "📦 Jo'natma"}
 
 
 def h(x) -> str:

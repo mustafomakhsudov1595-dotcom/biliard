@@ -171,11 +171,11 @@ async def reg_phone(m: Message, state: FSMContext, bot: Bot):
 async def send_welcome(m: Message):
     await m.answer(
         "🚖 <b>Toshkent ⇄ Xorazm</b>\nqulay, xavfsiz va tez yo'l xizmati\n\n"
-        "✔️ Joy bron qilish\n✔️ Butun taxi buyurtma\n✔️ Jo'natma yetkazish\n"
+        "✔️ Joy bron qilish\n✔️ Salon taxi buyurtma\n✔️ Jo'natma yetkazish\n"
         "✔️ Operator 24/7 aloqada", reply_markup=kb.main_menu())
     b = InlineKeyboardBuilder()
-    b.button(text="🪑 Joy bron qilish", callback_data="go:seat")
-    b.button(text="🚖 Butun taxi", callback_data="go:taxi")
+    b.button(text="💺 Joy bron qilish", callback_data="go:seat")
+    b.button(text="🚖 Salon taxi", callback_data="go:taxi")
     b.button(text="📦 Jo'natma yuborish", callback_data="go:parcel")
     b.adjust(2, 1)
     await m.answer("👇 <b>Boshlash uchun tanlang:</b>", reply_markup=b.as_markup())
@@ -232,8 +232,8 @@ async def prices(m: Message):
     p = config.PARCEL_PRICES
     await m.answer(
         "💰 <b>Narxlar</b>  ·  Toshkent ⇄ Xorazm\n" + ui.LINE + "\n"
-        f"🪑 Joy (1 kishi): <b>{config.money(config.SEAT_PRICE)}</b>\n"
-        f"🚖 Butun taxi (4 kishigacha): <b>{config.money(config.TAXI_PRICE)}</b>\n\n"
+        f"💺 Joy (1 kishi): <b>{config.money(config.SEAT_PRICE)}</b>\n"
+        f"🚖 Salon taxi — butun mashina (4 kishigacha): <b>{config.money(config.TAXI_PRICE)}</b>\n\n"
         "📦 <b>Jo'natma</b>\n"
         + "\n".join(f"{config.PARCEL_NAMES[k]} — <b>{config.money(p[k])}</b>" for k in p)
         + "\n" + ui.LINE + "\n<i>Yo'l holatiga qarab narx o'zgarishi mumkin.</i>")

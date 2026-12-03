@@ -1,6 +1,6 @@
 # Toshkent ⇄ Xorazm yo'lovchi boti
 
-Joy bron, butun taxi buyurtma va jo'natma yuborish. aiogram 3 + SQLite.
+Joy bron, salon taxi buyurtma va jo'natma yuborish. aiogram 3 + SQLite.
 
 ## Ishga tushirish
 ```bash

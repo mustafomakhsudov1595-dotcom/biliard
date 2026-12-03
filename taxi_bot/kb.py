@@ -1,7 +1,7 @@
 from aiogram.types import KeyboardButton, ReplyKeyboardMarkup
 
-B_SEAT = "🪑 Joy bron qilish"
-B_TAXI = "🚖 Butun taxi"
+B_SEAT = "💺 Joy bron qilish"
+B_TAXI = "🚖 Salon taxi"
 B_PARCEL = "📦 Jo'natma yuborish"
 B_MY = "📋 Buyurtmalarim"
 B_PRICE = "💰 Narxlar"
