@@ -359,16 +359,31 @@ async function analyzeFace(env, img, l) {
   return out;
 }
 // Rasmda uslubni chizadi; Claude asl rasm bilan solishtirib tekshiradi (bir marta qayta urinadi)
-async function genStyleCF(env, img, style) {
-  const prompt = `portrait photo of the same man, ${style}, realistic haircut, sharp focus, natural skin, detailed hair, photorealistic`;
-  const r = await cfAI(env, CF_IMG2IMG, { prompt, negative_prompt: 'deformed face, different person, blurry, cartoon, extra fingers, bad anatomy, text', image: Array.from(bytesOf(img)), strength: 0.45, guidance: 8, num_steps: 20 });
-  const buf = r instanceof ReadableStream ? await new Response(r).arrayBuffer() : (r instanceof ArrayBuffer ? r : r?.image ? bytesOf(r.image).buffer : null);
-  if (!buf || buf.byteLength < 1000) throw new Error('Rasm yaratilmadi');
-  let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
-  return { image: btoa(bin), verified: false, checked: false };
+let CF_IMG_OK = null; // ishlagan model (isolyat xotirasida)
+const CF_EDIT_MODELS = ['@cf/black-forest-labs/flux-2-klein-4b', '@cf/black-forest-labs/flux-2-klein-9b', '@cf/black-forest-labs/flux-2-dev'];
+async function cfEditFlux(env, model, img, prompt, w, h) {
+  const fd = new FormData();
+  fd.append('prompt', prompt); fd.append('input_image_0', new Blob([bytesOf(img)], { type: 'image/jpeg' }), 'photo.jpg');
+  fd.append('width', String(w)); fd.append('height', String(h));
+  const fr = new Response(fd);
+  const r = await env.AI.run(model, { multipart: { body: fr.body, contentType: fr.headers.get('content-type') } });
+  const b64 = typeof r === 'string' ? r : r?.image;
+  if (!b64 || b64.length < 1000) throw new Error('bo\'sh javob');
+  return b64;
+}
+async function genStyleCF(env, img, style, size) {
+  const [W, H] = (size || '1024x1536').split('x').map(Number), sc = 1024 / Math.max(W, H), w = Math.round(W * sc / 16) * 16, h = Math.round(H * sc / 16) * 16;
+  const prompt = `Edit this photo: change ONLY the hairstyle to: ${style}. Keep the exact same person: identical face, facial features, skin tone, expression, age, head pose, clothing, background and lighting. Photorealistic.`;
+  const order = CF_IMG_OK ? [CF_IMG_OK] : CF_EDIT_MODELS; let last = null;
+  for (const m of order) {
+    try { const image = await cfEditFlux(env, m, img, prompt, w, h); CF_IMG_OK = m; return { image, verified: false, checked: false }; }
+    catch (e) { last = e; }
+  }
+  CF_IMG_OK = null;
+  throw new Error(String(last?.message || 'rasm modeli mavjud emas').slice(0, 120));
 }
 async function genStyle(env, img, style, size) {
-  if (!env.OPENAI_API_KEY) return genStyleCF(env, img, style);
+  if (!env.OPENAI_API_KEY) return genStyleCF(env, img, style, size);
   const prompt = `Edit this photo: change ONLY the hairstyle to: ${style}. Keep the exact same person: identical face, facial features, skin tone and texture, facial hair, expression, age, head pose and angle, clothing, background and lighting. Photorealistic result with natural hair texture, realistic hairline and natural shading — no stylization, no cartoon look, no text, no watermark.`;
   let best = null;
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -408,15 +423,17 @@ async function runStyleJob(env, job) {
     await run(env, 'INSERT OR REPLACE INTO ai_ctx(tg_id,summary) VALUES(?,?)', chat, T(l, 'ctx', { shape: an.face_shape_uz, hair: `${an.hair?.type}, ${an.hair?.length}, ${an.hair?.density}`, summary: an.summary_uz }));
     await say(env, chat, T(l, 'analysis', { an }));
     const size = h >= w ? '1024x1536' : '1536x1024';
-    let okc = 0;
+    let okc = 0; const errs = [];
     await Promise.allSettled(an.styles.map(async (s, i) => {
       try {
         const r = await genStyle(env, img, s.edit_prompt_en, size);
         okc++;
         await sendPhoto(env, chat, r.image, `${i + 1}. <b>${esc(s.name_uz)}</b>\n${esc(s.why_uz)}\n\n${r.verified ? T(l, 'styleOk') : T(l, 'styleWarn')}`,
           ikb([[{ text: T(l, 'btnStyle'), web_app: wa(origin, `?style=${encodeURIComponent(s.name_uz)}`) }]]));
-      } catch (e) { await say(env, chat, T(l, 'styleFail', { i: i + 1, msg: String(e.message).slice(0, 120) })); }
+      } catch (e) { errs.push([i + 1, String(e.message).slice(0, 120)]); }
     }));
+    if (okc) for (const [i, msg] of errs) await say(env, chat, T(l, 'styleFail', { i, msg }));
+    else if (errs.length) await say(env, chat, l === 'ru' ? 'Не удалось нарисовать варианты: модель генерации сейчас недоступна. Анализ и советы выше остаются в силе — покажите их барберу.' : "Rasmda chizish hozircha ishlamadi: rasm modeli mavjud emas. Yuqoridagi tahlil va tavsiyalar kuchda — barberga ko'rsating.");
     await say(env, chat, T(l, okc ? 'jobDone' : 'jobNone'));
   } catch (e) { await say(env, chat, T(l, 'jobErr', { msg: String(e.message).slice(0, 150) })); }
 }
