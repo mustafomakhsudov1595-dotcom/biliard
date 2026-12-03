@@ -77,18 +77,24 @@ async def set_kb(bot: Bot, chat_id: int, d: dict):
         pass
 
 
-async def show(bot: Bot, chat_id: int, state: FSMContext, d: dict):
-    """Kartani yangilaydi (yo'q bo'lsa qayta yuboradi)."""
+async def show(bot: Bot, chat_id: int, state: FSMContext, d: dict, fresh: bool = False):
+    """Kartani yangilaydi. fresh=True — yozilgan javobdan keyin karta chatning eng pastida qayta chiqadi."""
     text = ui.card_text(d)
     markup = ui.card_kb(d, db.get_phone(chat_id))
     d.pop("err", None)
-    try:
-        await bot.edit_message_text(text, chat_id=chat_id, message_id=d["card"], reply_markup=markup)
-    except TelegramBadRequest as e:
-        if "not modified" not in str(e):
-            m = await bot.send_message(chat_id, text, reply_markup=markup)
-            d["card"] = m.message_id
-    await set_kb(bot, chat_id, d)
+    if fresh:
+        await set_kb(bot, chat_id, d)
+        await safe_delete(bot, chat_id, d.get("card"))
+        m = await bot.send_message(chat_id, text, reply_markup=markup)
+        d["card"] = m.message_id
+    else:
+        try:
+            await bot.edit_message_text(text, chat_id=chat_id, message_id=d["card"], reply_markup=markup)
+        except TelegramBadRequest as e:
+            if "not modified" not in str(e):
+                m = await bot.send_message(chat_id, text, reply_markup=markup)
+                d["card"] = m.message_id
+        await set_kb(bot, chat_id, d)
     await state.set_data(d)
 
 
@@ -299,14 +305,14 @@ async def w_input(m: Message, state: FSMContext, bot: Bot):
         p = norm_phone(m.contact.phone_number if m.contact else text)
         if not p:
             d["err"] = "Raqam noto'g'ri. Namuna: +998 90 123 45 67"
-            return await show(bot, m.chat.id, state, d)
+            return await show(bot, m.chat.id, state, d, fresh=True)
         d[s] = p
         if s == "phone":
             db.set_phone(m.from_user.id, p)
     else:
         return  # tugma kutilmoqda — yozilgan narsa e'tiborsiz
     advance(d)
-    await show(bot, m.chat.id, state, d)
+    await show(bot, m.chat.id, state, d, fresh=True)
 
 
 @router.callback_query(Flow.active, F.data == "ok")
