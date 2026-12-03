@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS orders(
   date TEXT, slot TEXT, seats INTEGER, from_addr TEXT, from_lat REAL, from_lon REAL,
   to_addr TEXT, phone TEXT, comment TEXT, price INTEGER, status TEXT DEFAULT 'new',
   parcel_type TEXT, parcel_desc TEXT, receiver_name TEXT, receiver_phone TEXT,
-  created INTEGER);
+  created INTEGER, driver TEXT, rating INTEGER);
 CREATE INDEX IF NOT EXISTS ix_orders_user ON orders(tg_id, id DESC);
 """
 
@@ -26,6 +26,10 @@ def _conn():
 def init():
     with closing(_conn()) as c:
         c.executescript(SCHEMA)
+        cols = {r[1] for r in c.execute("PRAGMA table_info(orders)")}
+        for name, typ in (("driver", "TEXT"), ("rating", "INTEGER")):
+            if name not in cols:
+                c.execute(f"ALTER TABLE orders ADD COLUMN {name} {typ}")
         c.commit()
 
 
@@ -98,3 +102,15 @@ def pending(limit=15):
         return c.execute(
             "SELECT * FROM orders WHERE status IN ('new','confirmed') ORDER BY id DESC LIMIT ?",
             (limit,)).fetchall()
+
+
+def get_user(tg_id):
+    with closing(_conn()) as c:
+        return c.execute("SELECT * FROM users WHERE tg_id=?", (tg_id,)).fetchone()
+
+
+def update_order(oid, **f):
+    sets = ",".join(f"{k}=?" for k in f)
+    with closing(_conn()) as c:
+        c.execute(f"UPDATE orders SET {sets} WHERE id=?", [*f.values(), oid])
+        c.commit()

@@ -33,6 +33,13 @@ async def main():
         BotCommand(command="my", description="Buyurtmalarim"),
         BotCommand(command="help", description="Yordam"),
     ])
+    try:
+        await bot.set_my_short_description("🚖 Toshkent ⇄ Xorazm: joy bron, taxi va jo'natma")
+        await bot.set_my_description(
+            "Toshkent ⇄ Xorazm yo'nalishida joy bron qilish, butun taxi buyurtma va jo'natma yuborish.\n"
+            "Tez, qulay, 24/7. Boshlash uchun START bosing.")
+    except Exception:
+        pass
     await bot.delete_webhook(drop_pending_updates=True)
     await dp.start_polling(bot)
 

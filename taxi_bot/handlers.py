@@ -1,33 +1,31 @@
 import re
-from html import escape
 
-from aiogram import F, Router, Bot
+from aiogram import Bot, F, Router
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, Message, ReplyKeyboardRemove
+from aiogram.types import (CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message)
+from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 import config
 import db
 import kb
+import ui
+from ui import h, num
 
 router = Router()
 
 
-class Ride(StatesGroup):
-    direction = State(); date = State(); slot = State(); seats = State()
-    from_addr = State(); to_addr = State(); phone = State(); comment = State(); confirm = State()
+class Flow(StatesGroup):
+    active = State()
 
 
-class Parcel(StatesGroup):
-    direction = State(); ptype = State(); desc = State(); from_addr = State(); to_addr = State()
-    sender_phone = State(); rname = State(); rphone = State(); confirm = State()
+class AdminDriver(StatesGroup):
+    wait = State()
 
 
-def h(x) -> str:
-    return escape(str(x or "—"))
-
-
+# ───────── yordamchilar ─────────
 def norm_phone(s: str) -> str | None:
     d = re.sub(r"\D", "", s or "")
     if len(d) == 9:
@@ -35,101 +33,176 @@ def norm_phone(s: str) -> str | None:
     return "+" + d if len(d) == 12 and d.startswith("998") else None
 
 
-async def to_menu(m: Message, state: FSMContext, text: str = "🏠 Asosiy menyu"):
+async def safe_delete(bot: Bot, chat_id: int, mid: int | None):
+    if mid:
+        try:
+            await bot.delete_message(chat_id, mid)
+        except Exception:
+            pass
+
+
+def is_admin(uid: int) -> bool:
+    return uid in config.ADMIN_IDS
+
+
+def targets() -> list[int]:
+    return list(dict.fromkeys(config.ADMIN_IDS + ([config.ORDERS_CHAT_ID] if config.ORDERS_CHAT_ID else [])))
+
+
+async def set_kb(bot: Bot, chat_id: int, d: dict):
+    """Kerak bo'lsa pastki klaviaturani almashtiradi (lokatsiya / kontakt / menyu)."""
+    want = {"from_t": "loc", "phone": "contact"}.get(d.get("step"), "menu")
+    if d.get("kbmode", "menu") == want:
+        return
+    markup = {"loc": kb.location_kb, "contact": kb.contact_kb, "menu": kb.main_menu}[want]()
+    try:
+        m = await bot.send_message(chat_id, "⌨️", reply_markup=markup)
+        await safe_delete(bot, chat_id, m.message_id)
+        d["kbmode"] = want
+    except Exception:
+        pass
+
+
+async def show(bot: Bot, chat_id: int, state: FSMContext, d: dict):
+    """Kartani yangilaydi (yo'q bo'lsa qayta yuboradi)."""
+    text = ui.card_text(d)
+    markup = ui.card_kb(d, db.get_phone(chat_id))
+    d.pop("err", None)
+    try:
+        await bot.edit_message_text(text, chat_id=chat_id, message_id=d["card"], reply_markup=markup)
+    except TelegramBadRequest as e:
+        if "not modified" not in str(e):
+            m = await bot.send_message(chat_id, text, reply_markup=markup)
+            d["card"] = m.message_id
+    await set_kb(bot, chat_id, d)
+    await state.set_data(d)
+
+
+async def begin(bot: Bot, chat_id: int, state: FSMContext, kind: str):
+    old = await state.get_data()
+    await safe_delete(bot, chat_id, old.get("card"))
+    d = {"kind": kind, "step": "route", "kbmode": old.get("kbmode", "menu")}
+    price = {"seat": f"{config.money(config.SEAT_PRICE)} / kishi", "taxi": f"{config.money(config.TAXI_PRICE)} (butun mashina)",
+             "parcel": f"{config.money(min(config.PARCEL_PRICES.values()))} dan"}[kind]
+    m = await bot.send_message(chat_id, f"{ui.card_text(d)}\n\n💰 <i>{price}</i>",
+                               reply_markup=ui.card_kb(d))
+    d["card"] = m.message_id
+    await state.set_state(Flow.active)
+    await state.set_data(d)
+
+
+async def finish_to_menu(bot: Bot, chat_id: int, state: FSMContext, text: str):
     await state.clear()
-    await m.answer(text, reply_markup=kb.main_menu())
+    await bot.send_message(chat_id, text, reply_markup=kb.main_menu())
 
 
-# ───────── umumiy ─────────
+def advance(d: dict):
+    st = ui.steps_of(d)
+    d["step"] = st[min(st.index(d["step"]) + 1, len(st) - 1)]
+
+
+def retreat(d: dict):
+    st = ui.steps_of(d)
+    d["step"] = st[max(st.index(d["step"]) - 1, 0)]
+
+
+# ───────── start / menyu ─────────
 @router.message(CommandStart())
-async def start(m: Message, state: FSMContext):
+async def start(m: Message, state: FSMContext, bot: Bot):
     db.upsert_user(m.from_user.id, m.from_user.full_name, m.from_user.username)
+    old = await state.get_data()
+    await safe_delete(bot, m.chat.id, old.get("card"))
     await state.clear()
     await m.answer(
-        f"Assalomu alaykum, <b>{h(m.from_user.first_name)}</b>! 👋\n\n"
-        "🚖 <b>Toshkent ⇄ Xorazm</b> yo'nalishida:\n"
-        "• 🪑 joy bron qilish\n• 🚖 butun taxi buyurtma\n• 📦 jo'natma yuborish\n\n"
-        "Qulay, tez va ishonchli. Quyidagi menyudan tanlang 👇",
+        f"Assalomu alaykum, <b>{ui.h(m.from_user.first_name)}</b>! 👋\n\n"
+        "🚖 <b>Toshkent ⇄ Xorazm</b>\nqulay, xavfsiz va tez yo'l xizmati\n\n"
+        "✔️ Joy bron qilish\n✔️ Butun taxi buyurtma\n✔️ Jo'natma yetkazish\n"
+        "✔️ Operator 24/7 aloqada",
         reply_markup=kb.main_menu())
+    b = InlineKeyboardBuilder()
+    b.button(text="🪑 Joy bron qilish", callback_data="go:seat")
+    b.button(text="🚖 Butun taxi", callback_data="go:taxi")
+    b.button(text="📦 Jo'natma yuborish", callback_data="go:parcel")
+    b.adjust(2, 1)
+    await m.answer("👇 <b>Boshlash uchun tanlang:</b>", reply_markup=b.as_markup())
+
+
+@router.callback_query(F.data.startswith("go:"))
+async def go(c: CallbackQuery, state: FSMContext, bot: Bot):
+    db.upsert_user(c.from_user.id, c.from_user.full_name, c.from_user.username)
+    await begin(bot, c.message.chat.id, state, c.data[3:])
+    await c.answer()
 
 
 @router.message(Command("menu"))
-async def menu_cmd(m: Message, state: FSMContext):
-    await to_menu(m, state)
+async def menu_cmd(m: Message, state: FSMContext, bot: Bot):
+    old = await state.get_data()
+    await safe_delete(bot, m.chat.id, old.get("card"))
+    await finish_to_menu(bot, m.chat.id, state, "🏠 Asosiy menyu")
 
 
 @router.message(F.text == kb.B_CANCEL)
-async def cancel(m: Message, state: FSMContext):
-    await to_menu(m, state, "❌ Bekor qilindi.\n🏠 Asosiy menyu")
+async def cancel_text(m: Message, state: FSMContext, bot: Bot):
+    old = await state.get_data()
+    await safe_delete(bot, m.chat.id, old.get("card"))
+    await safe_delete(bot, m.chat.id, m.message_id)
+    await finish_to_menu(bot, m.chat.id, state, "✖️ Bekor qilindi.\n🏠 Asosiy menyu")
 
 
-@router.callback_query(F.data == "no")
-async def cancel_cb(c: CallbackQuery, state: FSMContext):
-    await state.clear()
-    await c.message.edit_text("❌ Buyurtma bekor qilindi.")
-    await c.message.answer("🏠 Asosiy menyu", reply_markup=kb.main_menu())
-    await c.answer()
+@router.message(F.text.in_({kb.B_SEAT, kb.B_TAXI, kb.B_PARCEL}))
+async def menu_start(m: Message, state: FSMContext, bot: Bot):
+    db.upsert_user(m.from_user.id, m.from_user.full_name, m.from_user.username)
+    kind = {kb.B_SEAT: "seat", kb.B_TAXI: "taxi", kb.B_PARCEL: "parcel"}[m.text]
+    await begin(bot, m.chat.id, state, kind)
 
 
 @router.message(F.text == kb.B_PRICE)
 async def prices(m: Message):
     p = config.PARCEL_PRICES
     await m.answer(
-        "💰 <b>Narxlar</b> (Toshkent ⇄ Xorazm)\n\n"
+        "💰 <b>Narxlar</b>  ·  Toshkent ⇄ Xorazm\n" + ui.LINE + "\n"
         f"🪑 Joy (1 kishi): <b>{config.money(config.SEAT_PRICE)}</b>\n"
         f"🚖 Butun taxi (4 kishigacha): <b>{config.money(config.TAXI_PRICE)}</b>\n\n"
         "📦 <b>Jo'natma</b>\n"
-        + "\n".join(f"{config.PARCEL_NAMES[k]}: <b>{config.money(p[k])}</b>" for k in p)
-        + "\n\n<i>Narxlar yo'l holatiga qarab o'zgarishi mumkin.</i>")
+        + "\n".join(f"{config.PARCEL_NAMES[k]} — <b>{config.money(p[k])}</b>" for k in p)
+        + "\n" + ui.LINE + "\n<i>Yo'l holatiga qarab narx o'zgarishi mumkin.</i>")
 
 
 @router.message(F.text == kb.B_CONTACT)
 async def contact(m: Message):
-    await m.answer(
-        "☎️ <b>Aloqa</b>\n\n"
-        f"Telefon: {h(config.SUPPORT_PHONE)}\n"
-        + (f"Telegram: {h(config.SUPPORT_USERNAME)}\n" if config.SUPPORT_USERNAME else "")
-        + "\n🕒 Har kuni 24/7 xizmatdamiz.")
+    b = InlineKeyboardBuilder()
+    if config.SUPPORT_USERNAME:
+        b.button(text="💬 Telegramda yozish", url=f"https://t.me/{config.SUPPORT_USERNAME.lstrip('@')}")
+    await m.answer("☎️ <b>Aloqa</b>\n" + ui.LINE + f"\n📞 {h(config.SUPPORT_PHONE)}\n"
+                   + (f"✈️ {h(config.SUPPORT_USERNAME)}\n" if config.SUPPORT_USERNAME else "")
+                   + "🕒 Har kuni, 24/7", reply_markup=b.as_markup() if config.SUPPORT_USERNAME else None)
 
 
 @router.message(F.text == kb.B_HELP)
 @router.message(Command("help"))
 async def help_(m: Message):
     await m.answer(
-        "ℹ️ <b>Qanday ishlaydi?</b>\n\n"
-        "1️⃣ Xizmatni tanlang: joy / taxi / jo'natma\n"
-        "2️⃣ Yo'nalish, sana va vaqtni belgilang\n"
-        "3️⃣ Manzil va telefoningizni yuboring\n"
-        "4️⃣ Tasdiqlang — operator tez orada bog'lanadi\n\n"
-        "📋 «Buyurtmalarim» bo'limida holatni kuzating yoki bekor qiling.\n"
-        "Istalgan payt /menu — asosiy menyu.")
+        "ℹ️ <b>Qanday ishlaydi?</b>\n" + ui.LINE + "\n"
+        "1️⃣ Xizmatni tanlang\n2️⃣ Yo'nalish, sana, vaqtni belgilang\n"
+        "3️⃣ Hudud va manzilni kiriting\n4️⃣ Telefonni yuboring va tasdiqlang\n"
+        "5️⃣ Operator haydovchini biriktirib, sizga xabar beradi\n\n"
+        "↩️ Istalgan qadamda «⬅️ Orqaga» bosing.\n"
+        "📋 «Buyurtmalarim» — holat va bekor qilish.")
 
 
-# ───────── Buyurtmalarim ─────────
-def order_text(o, admin: bool = False) -> str:
-    head = f"<b>#{o['id']}</b> · {config.KIND_NAMES[o['kind']]} · {config.STATUS_NAMES[o['status']]}\n"
-    body = f"🧭 {config.DIRECTIONS[o['direction']]}\n"
-    if o["kind"] == "parcel":
-        body += (f"📦 {config.PARCEL_NAMES[o['parcel_type']]}\n📝 {h(o['parcel_desc'])}\n"
-                 f"📍 Olish: {h(o['from_addr'])}\n🏁 Yetkazish: {h(o['to_addr'])}\n"
-                 f"👤 Qabul qiluvchi: {h(o['receiver_name'])} · {h(o['receiver_phone'])}\n")
-    else:
-        body += (f"📅 {o['date']} · 🕒 {h(o['slot'])}\n👥 {o['seats']} kishi\n"
-                 f"📍 Qayerdan: {h(o['from_addr'])}\n🏁 Qayerga: {h(o['to_addr'])}\n")
-        if o["comment"]:
-            body += f"💬 {h(o['comment'])}\n"
-    body += f"📞 {h(o['phone'])}\n💰 <b>{config.money(o['price'])}</b>"
-    return head + body
-
-
+# ───────── buyurtmalarim ─────────
 @router.message(F.text == kb.B_MY)
 @router.message(Command("my"))
 async def my_orders(m: Message):
-    rows = db.user_orders(m.from_user.id)
+    rows = db.user_orders(m.from_user.id, 6)
     if not rows:
-        return await m.answer("Sizda hali buyurtma yo'q.\nBuyurtma berish uchun menyudan foydalaning 👇")
+        return await m.answer("📭 Hozircha buyurtmangiz yo'q.\nQuyidagi menyudan buyurtma bering 👇")
+    await m.answer(f"📋 <b>Oxirgi buyurtmalaringiz</b> ({len(rows)})")
     for o in rows:
-        await m.answer(order_text(o), reply_markup=kb.user_order(o["id"], o["status"] in ("new", "confirmed")))
+        b = InlineKeyboardBuilder()
+        if o["status"] in ("new", "confirmed"):
+            b.button(text="❌ Bekor qilish", callback_data=f"ucancel:{o['id']}")
+        await m.answer(ui.order_card(o), reply_markup=b.as_markup() if o["status"] in ("new", "confirmed") else None)
 
 
 @router.callback_query(F.data.startswith("ucancel:"))
@@ -139,272 +212,146 @@ async def user_cancel(c: CallbackQuery, bot: Bot):
     if not o or o["tg_id"] != c.from_user.id or o["status"] not in ("new", "confirmed"):
         return await c.answer("Bekor qilib bo'lmaydi", show_alert=True)
     db.set_status(oid, "cancelled")
-    o = db.get_order(oid)
-    await c.message.edit_text(order_text(o))
-    await c.answer("Bekor qilindi")
-    for t in notify_targets():
+    await c.message.edit_text(ui.order_card(db.get_order(oid)))
+    await c.answer("Buyurtma bekor qilindi")
+    for t in targets():
         try:
-            await bot.send_message(t, f"⚠️ Mijoz <b>#{oid}</b> buyurtmani bekor qildi.")
+            await bot.send_message(t, f"⚠️ Mijoz <b>{num(oid)}</b> buyurtmani bekor qildi.")
         except Exception:
             pass
 
 
-def notify_targets() -> list[int]:
-    return list(dict.fromkeys(config.ADMIN_IDS + ([config.ORDERS_CHAT_ID] if config.ORDERS_CHAT_ID else [])))
+# ───────── jarayon (wizard) ─────────
+@router.callback_query(Flow.active, F.data == "nav:cancel")
+async def w_cancel(c: CallbackQuery, state: FSMContext, bot: Bot):
+    await safe_delete(bot, c.message.chat.id, c.message.message_id)
+    await finish_to_menu(bot, c.message.chat.id, state, "✖️ Bekor qilindi.\n🏠 Asosiy menyu")
+    await c.answer()
 
 
-async def send_to_admins(bot: Bot, oid: int):
+@router.callback_query(Flow.active, F.data == "nav:back")
+async def w_back(c: CallbackQuery, state: FSMContext, bot: Bot):
+    d = await state.get_data()
+    retreat(d)
+    await show(bot, c.message.chat.id, state, d)
+    await c.answer()
+
+
+@router.callback_query(Flow.active, F.data.startswith("s:"))
+async def w_choice(c: CallbackQuery, state: FSMContext, bot: Bot):
+    d = await state.get_data()
+    _, key, val = c.data.split(":", 2)
+    if key != d["step"]:
+        return await c.answer("Bu tugma eskirgan")
+    if key == "route":
+        d["route"] = val
+    elif key == "date":
+        d["date"] = val
+    elif key == "slot":
+        d["slot"] = val
+    elif key == "pax":
+        d["pax"] = int(val)
+    elif key in ("from_d", "to_d"):
+        d[key] = ui.districts_for(d, "from" if key == "from_d" else "to")[int(val)]
+    elif key == "ptype":
+        d["ptype"] = val
+    elif key in ("from_t", "to_t", "note"):
+        d[key] = None
+        if key == "from_t":
+            d["from_lat"] = d["from_lon"] = None
+    elif key == "phone":
+        d["phone"] = db.get_phone(c.from_user.id)
+        if not d["phone"]:
+            return await c.answer("Raqam topilmadi", show_alert=True)
+    advance(d)
+    await show(bot, c.message.chat.id, state, d)
+    await c.answer()
+
+
+@router.message(Flow.active, F.location | F.contact | (F.text & ~F.text.startswith("/")))
+async def w_input(m: Message, state: FSMContext, bot: Bot):
+    d = await state.get_data()
+    s = d["step"]
+    await safe_delete(bot, m.chat.id, m.message_id)
+    text = (m.text or "").strip()
+    if s == "from_t" and m.location:
+        d.update(from_lat=m.location.latitude, from_lon=m.location.longitude, from_t=None)
+    elif s in ("from_t", "to_t", "what", "rname", "note") and text:
+        key = {"what": "what", "rname": "rname", "note": "note"}.get(s, s)
+        d[key] = text[:200]
+        if s == "from_t":
+            d["from_lat"] = d["from_lon"] = None
+    elif s in ("phone", "rphone") and (m.contact or text):
+        p = norm_phone(m.contact.phone_number if m.contact else text)
+        if not p:
+            d["err"] = "Raqam noto'g'ri. Namuna: +998 90 123 45 67"
+            return await show(bot, m.chat.id, state, d)
+        d[s] = p
+        if s == "phone":
+            db.set_phone(m.from_user.id, p)
+    else:
+        return  # tugma kutilmoqda — yozilgan narsa e'tiborsiz
+    advance(d)
+    await show(bot, m.chat.id, state, d)
+
+
+@router.callback_query(Flow.active, F.data == "ok")
+async def w_ok(c: CallbackQuery, state: FSMContext, bot: Bot):
+    d = await state.get_data()
+    if d.get("step") != "confirm":
+        return await c.answer()
+    o = ui.to_order(d)
+    oid = db.add_order(
+        tg_id=c.from_user.id, kind=o["kind"], direction=o["direction"], date=o["date"], slot=o["slot"],
+        seats=o["seats"], from_addr=o["from_addr"], from_lat=d.get("from_lat"), from_lon=d.get("from_lon"),
+        to_addr=o["to_addr"], phone=o["phone"], comment=o["comment"], price=o["price"],
+        parcel_type=o["parcel_type"], parcel_desc=o["parcel_desc"], receiver_name=o["receiver_name"],
+        receiver_phone=o["receiver_phone"])
+    chat = c.message.chat.id
+    await state.clear()
+    b = InlineKeyboardBuilder()
+    b.button(text="❌ Bekor qilish", callback_data=f"ucancel:{oid}")
+    await c.message.edit_text(
+        f"🎉 <b>Buyurtma {num(oid)} qabul qilindi!</b>\n\n{ui.order_card(db.get_order(oid))}\n\n"
+        "⏳ Operator tez orada siz bilan bog'lanadi va haydovchini tasdiqlaydi.",
+        reply_markup=b.as_markup())
+    await bot.send_message(chat, "Rahmat! Yaxshi yo'l tilaymiz 🚖", reply_markup=kb.main_menu())
+    await c.answer("Yuborildi ✅")
+    await notify_admins(bot, oid)
+
+
+# ───────── admin ─────────
+def admin_kb(o) -> InlineKeyboardMarkup | None:
+    oid, st = o["id"], o["status"]
+    b = InlineKeyboardBuilder()
+    if st == "new":
+        b.button(text="✅ Qabul qilish", callback_data=f"adm:confirmed:{oid}")
+        b.button(text="❌ Rad etish", callback_data=f"adm:cancelled:{oid}")
+        b.adjust(2)
+    elif st == "confirmed":
+        b.button(text="🚗 Haydovchi biriktirish", callback_data=f"adm:driver:{oid}")
+        b.button(text="🏁 Bajarildi", callback_data=f"adm:done:{oid}")
+        b.button(text="❌ Bekor", callback_data=f"adm:cancelled:{oid}")
+        b.adjust(1, 2)
+    else:
+        return None
+    u = db.get_user(o["tg_id"])
+    link = f"https://t.me/{u['username']}" if u and u["username"] else f"tg://user?id={o['tg_id']}"
+    mk = b.as_markup()
+    mk.inline_keyboard.append([InlineKeyboardButton(text="💬 Mijozga yozish", url=link)])
+    return mk
+
+
+async def notify_admins(bot: Bot, oid: int):
     o = db.get_order(oid)
-    for t in notify_targets():
+    u = db.get_user(o["tg_id"])
+    for t in targets():
         try:
-            await bot.send_message(t, "🔔 <b>Yangi buyurtma!</b>\n\n" + order_text(o, True),
-                                   reply_markup=kb.admin_order(oid, "new"))
+            await bot.send_message(t, "🔔 <b>YANGI BUYURTMA</b>\n\n" + ui.order_card(o, u), reply_markup=admin_kb(o))
             if o["from_lat"] is not None:
                 await bot.send_location(t, o["from_lat"], o["from_lon"])
         except Exception:
             pass
-
-
-# ───────── Taxi / Joy bron ─────────
-@router.message(F.text.in_({kb.B_SEAT, kb.B_TAXI}))
-async def ride_start(m: Message, state: FSMContext):
-    db.upsert_user(m.from_user.id, m.from_user.full_name, m.from_user.username)
-    kind = "seat" if m.text == kb.B_SEAT else "taxi"
-    await state.clear()
-    await state.update_data(kind=kind)
-    await state.set_state(Ride.direction)
-    price = config.SEAT_PRICE if kind == "seat" else config.TAXI_PRICE
-    what = "1 kishi uchun" if kind == "seat" else "butun mashina uchun"
-    await m.answer(f"{config.KIND_NAMES[kind]} — <b>{config.money(price)}</b> ({what})",
-                   reply_markup=kb.cancel_only())
-    await m.answer("🧭 <b>Yo'nalishni tanlang:</b>", reply_markup=kb.directions())
-
-
-@router.callback_query(Ride.direction, F.data.startswith("dir:"))
-async def r_dir(c: CallbackQuery, state: FSMContext):
-    await state.update_data(direction=c.data[4:])
-    await state.set_state(Ride.date)
-    await c.message.edit_text(f"🧭 {config.DIRECTIONS[c.data[4:]]}\n\n📅 <b>Sanani tanlang:</b>",
-                              reply_markup=kb.dates())
-    await c.answer()
-
-
-@router.callback_query(Ride.date, F.data.startswith("date:"))
-async def r_date(c: CallbackQuery, state: FSMContext):
-    await state.update_data(date=c.data[5:])
-    await state.set_state(Ride.slot)
-    await c.message.edit_text(f"📅 {c.data[5:]}\n\n🕒 <b>Jo'nash vaqtini tanlang:</b>", reply_markup=kb.slots())
-    await c.answer()
-
-
-@router.callback_query(Ride.slot, F.data.startswith("slot:"))
-async def r_slot(c: CallbackQuery, state: FSMContext):
-    await state.update_data(slot=c.data[5:])
-    await state.set_state(Ride.seats)
-    await c.message.edit_text(f"🕒 {c.data[5:]}\n\n👥 <b>Necha kishi?</b>", reply_markup=kb.seats())
-    await c.answer()
-
-
-@router.callback_query(Ride.seats, F.data.startswith("seats:"))
-async def r_seats(c: CallbackQuery, state: FSMContext):
-    await state.update_data(seats=int(c.data[6:]))
-    await state.set_state(Ride.from_addr)
-    await c.message.edit_text(f"👥 {c.data[6:]} kishi ✅")
-    await c.message.answer("📍 <b>Qayerdan olib ketamiz?</b>\nLokatsiya yuboring yoki manzilni yozing "
-                           "(tuman, ko'cha, mo'ljal).", reply_markup=kb.location_kb())
-    await c.answer()
-
-
-@router.message(Ride.from_addr, F.location)
-async def r_from_loc(m: Message, state: FSMContext):
-    await state.update_data(from_lat=m.location.latitude, from_lon=m.location.longitude,
-                            from_addr="📍 Lokatsiya yuborildi")
-    await state.set_state(Ride.to_addr)
-    await m.answer("🏁 <b>Qayerga borasiz?</b>\nManzilni yozing (shahar/tuman, mo'ljal).",
-                   reply_markup=kb.cancel_only())
-
-
-@router.message(Ride.from_addr, F.text)
-async def r_from(m: Message, state: FSMContext):
-    await state.update_data(from_addr=m.text.strip()[:200])
-    await state.set_state(Ride.to_addr)
-    await m.answer("🏁 <b>Qayerga borasiz?</b>\nManzilni yozing (shahar/tuman, mo'ljal).",
-                   reply_markup=kb.cancel_only())
-
-
-async def ask_phone(m: Message, state: FSMContext, next_state):
-    await state.set_state(next_state)
-    await m.answer("📞 <b>Telefon raqamingiz:</b>\nTugma orqali yuboring yoki yozing.",
-                   reply_markup=kb.phone_kb(db.get_phone(m.from_user.id)))
-
-
-@router.message(Ride.to_addr, F.text)
-async def r_to(m: Message, state: FSMContext):
-    await state.update_data(to_addr=m.text.strip()[:200])
-    await ask_phone(m, state, Ride.phone)
-
-
-def get_phone_from_msg(m: Message) -> str | None:
-    if m.contact:
-        return norm_phone(m.contact.phone_number)
-    t = m.text or ""
-    if t.startswith(kb.B_SAVED):
-        return db.get_phone(m.from_user.id)
-    return norm_phone(t)
-
-
-@router.message(Ride.phone)
-async def r_phone(m: Message, state: FSMContext):
-    p = get_phone_from_msg(m)
-    if not p:
-        return await m.answer("⚠️ Raqam noto'g'ri. Misol: <code>+998901234567</code>")
-    db.set_phone(m.from_user.id, p)
-    await state.update_data(phone=p)
-    await state.set_state(Ride.comment)
-    await m.answer("💬 <b>Qo'shimcha izoh</b> (bagaj, bola, hayvon va h.k.) yoki o'tkazib yuboring.",
-                   reply_markup=kb.skip_kb())
-
-
-@router.message(Ride.comment, F.text)
-async def r_comment(m: Message, state: FSMContext):
-    await state.update_data(comment=None if m.text == kb.B_SKIP else m.text.strip()[:300])
-    d = await state.get_data()
-    d["price"] = (config.SEAT_PRICE * d["seats"]) if d["kind"] == "seat" else config.TAXI_PRICE
-    await state.update_data(price=d["price"])
-    await state.set_state(Ride.confirm)
-    o = {**d, "id": "—", "status": "new", "parcel_type": None, "parcel_desc": None,
-         "receiver_name": None, "receiver_phone": None}
-    await m.answer("👀 <b>Tekshiring:</b>", reply_markup=kb.cancel_only())
-    await m.answer(order_text(o), reply_markup=kb.confirm())
-
-
-@router.callback_query(Ride.confirm, F.data == "ok")
-async def r_ok(c: CallbackQuery, state: FSMContext, bot: Bot):
-    d = await state.get_data()
-    oid = db.add_order(tg_id=c.from_user.id, kind=d["kind"], direction=d["direction"], date=d["date"],
-                       slot=d["slot"], seats=d["seats"], from_addr=d["from_addr"],
-                       from_lat=d.get("from_lat"), from_lon=d.get("from_lon"), to_addr=d["to_addr"],
-                       phone=d["phone"], comment=d.get("comment"), price=d["price"])
-    await state.clear()
-    await c.message.edit_text(f"✅ <b>Buyurtma #{oid} qabul qilindi!</b>\n\nOperator tez orada "
-                              f"{h(d['phone'])} raqamiga bog'lanadi.")
-    await c.message.answer("Rahmat! Yaxshi yo'l 🚖", reply_markup=kb.main_menu())
-    await c.answer()
-    await send_to_admins(bot, oid)
-
-
-# ───────── Jo'natma ─────────
-@router.message(F.text == kb.B_PARCEL)
-async def p_start(m: Message, state: FSMContext):
-    db.upsert_user(m.from_user.id, m.from_user.full_name, m.from_user.username)
-    await state.clear()
-    await state.set_state(Parcel.direction)
-    await m.answer("📦 <b>Jo'natma yuborish</b>\nHaydovchi orqali tez va xavfsiz yetkazamiz.",
-                   reply_markup=kb.cancel_only())
-    await m.answer("🧭 <b>Yo'nalishni tanlang:</b>", reply_markup=kb.directions())
-
-
-@router.callback_query(Parcel.direction, F.data.startswith("dir:"))
-async def p_dir(c: CallbackQuery, state: FSMContext):
-    await state.update_data(direction=c.data[4:])
-    await state.set_state(Parcel.ptype)
-    await c.message.edit_text(f"🧭 {config.DIRECTIONS[c.data[4:]]}\n\n📦 <b>Jo'natma turi:</b>",
-                              reply_markup=kb.parcel_types())
-    await c.answer()
-
-
-@router.callback_query(Parcel.ptype, F.data.startswith("ptype:"))
-async def p_type(c: CallbackQuery, state: FSMContext):
-    k = c.data[6:]
-    await state.update_data(ptype=k, price=config.PARCEL_PRICES[k])
-    await state.set_state(Parcel.desc)
-    await c.message.edit_text(f"{config.PARCEL_NAMES[k]} ✅")
-    await c.message.answer("📝 <b>Nima jo'natasiz?</b> Qisqacha yozing (masalan: «hujjatlar», «kiyim»).",
-                           reply_markup=kb.cancel_only())
-    await c.answer()
-
-
-@router.message(Parcel.desc, F.text)
-async def p_desc(m: Message, state: FSMContext):
-    await state.update_data(desc=m.text.strip()[:200])
-    await state.set_state(Parcel.from_addr)
-    await m.answer("📍 <b>Jo'natmani qayerdan olamiz?</b>\nLokatsiya yuboring yoki manzilni yozing.",
-                   reply_markup=kb.location_kb())
-
-
-@router.message(Parcel.from_addr, F.location)
-async def p_from_loc(m: Message, state: FSMContext):
-    await state.update_data(from_lat=m.location.latitude, from_lon=m.location.longitude,
-                            from_addr="📍 Lokatsiya yuborildi")
-    await state.set_state(Parcel.to_addr)
-    await m.answer("🏁 <b>Qayerga yetkazamiz?</b> To'liq manzilni yozing.", reply_markup=kb.cancel_only())
-
-
-@router.message(Parcel.from_addr, F.text)
-async def p_from(m: Message, state: FSMContext):
-    await state.update_data(from_addr=m.text.strip()[:200])
-    await state.set_state(Parcel.to_addr)
-    await m.answer("🏁 <b>Qayerga yetkazamiz?</b> To'liq manzilni yozing.", reply_markup=kb.cancel_only())
-
-
-@router.message(Parcel.to_addr, F.text)
-async def p_to(m: Message, state: FSMContext):
-    await state.update_data(to_addr=m.text.strip()[:200])
-    await ask_phone(m, state, Parcel.sender_phone)
-
-
-@router.message(Parcel.sender_phone)
-async def p_sphone(m: Message, state: FSMContext):
-    p = get_phone_from_msg(m)
-    if not p:
-        return await m.answer("⚠️ Raqam noto'g'ri. Misol: <code>+998901234567</code>")
-    db.set_phone(m.from_user.id, p)
-    await state.update_data(phone=p)
-    await state.set_state(Parcel.rname)
-    await m.answer("👤 <b>Qabul qiluvchining ismi:</b>", reply_markup=kb.cancel_only())
-
-
-@router.message(Parcel.rname, F.text)
-async def p_rname(m: Message, state: FSMContext):
-    await state.update_data(rname=m.text.strip()[:80])
-    await state.set_state(Parcel.rphone)
-    await m.answer("📞 <b>Qabul qiluvchining telefoni:</b>\nMisol: <code>+998901234567</code>")
-
-
-@router.message(Parcel.rphone, F.text)
-async def p_rphone(m: Message, state: FSMContext):
-    p = norm_phone(m.text)
-    if not p:
-        return await m.answer("⚠️ Raqam noto'g'ri. Misol: <code>+998901234567</code>")
-    await state.update_data(rphone=p)
-    d = await state.get_data()
-    await state.set_state(Parcel.confirm)
-    o = {"id": "—", "kind": "parcel", "status": "new", "direction": d["direction"],
-         "parcel_type": d["ptype"], "parcel_desc": d["desc"], "from_addr": d["from_addr"],
-         "to_addr": d["to_addr"], "receiver_name": d["rname"], "receiver_phone": p,
-         "phone": d["phone"], "price": d["price"]}
-    await m.answer("👀 <b>Tekshiring:</b>", reply_markup=kb.cancel_only())
-    await m.answer(order_text(o), reply_markup=kb.confirm())
-
-
-@router.callback_query(Parcel.confirm, F.data == "ok")
-async def p_ok(c: CallbackQuery, state: FSMContext, bot: Bot):
-    d = await state.get_data()
-    oid = db.add_order(tg_id=c.from_user.id, kind="parcel", direction=d["direction"],
-                       parcel_type=d["ptype"], parcel_desc=d["desc"], from_addr=d["from_addr"],
-                       from_lat=d.get("from_lat"), from_lon=d.get("from_lon"), to_addr=d["to_addr"],
-                       phone=d["phone"], receiver_name=d["rname"], receiver_phone=d["rphone"],
-                       price=d["price"])
-    await state.clear()
-    await c.message.edit_text(f"✅ <b>Jo'natma #{oid} qabul qilindi!</b>\n\nOperator tez orada bog'lanadi.")
-    await c.message.answer("Rahmat! 📦", reply_markup=kb.main_menu())
-    await c.answer()
-    await send_to_admins(bot, oid)
-
-
-# ───────── Admin ─────────
-def is_admin(uid: int) -> bool:
-    return uid in config.ADMIN_IDS
 
 
 @router.message(Command("admin"))
@@ -412,9 +359,9 @@ async def admin_panel(m: Message):
     if not is_admin(m.from_user.id):
         return
     s = db.stats()
-    await m.answer(f"🛠 <b>Admin panel</b>\n\n👥 Foydalanuvchilar: {s['users']}\n🟡 Kutilayotgan: {s['new']}\n"
-                   f"📅 24 soatda: {s['today']}\n📊 Jami: {s['all']}\n\n"
-                   "/orders — faol buyurtmalar\n/broadcast matn — hammaga xabar")
+    await m.answer(f"🛠 <b>Admin panel</b>\n{ui.LINE}\n👥 Foydalanuvchilar: <b>{s['users']}</b>\n"
+                   f"🟡 Kutilayotgan: <b>{s['new']}</b>\n📅 24 soatda: <b>{s['today']}</b>\n"
+                   f"📊 Jami: <b>{s['all']}</b>\n\n/orders — faol buyurtmalar\n/broadcast matn — hammaga xabar")
 
 
 @router.message(Command("orders"))
@@ -423,9 +370,9 @@ async def admin_orders(m: Message):
         return
     rows = db.pending()
     if not rows:
-        return await m.answer("Faol buyurtma yo'q ✅")
+        return await m.answer("✅ Faol buyurtma yo'q")
     for o in rows:
-        await m.answer(order_text(o, True), reply_markup=kb.admin_order(o["id"], o["status"]))
+        await m.answer(ui.order_card(o, db.get_user(o["tg_id"])), reply_markup=admin_kb(o))
 
 
 @router.message(Command("broadcast"))
@@ -434,7 +381,7 @@ async def broadcast(m: Message, bot: Bot):
         return
     text = (m.text or "").partition(" ")[2].strip()
     if not text:
-        return await m.answer("Foydalanish: /broadcast Xabar matni")
+        return await m.answer("Foydalanish: <code>/broadcast Xabar matni</code>")
     ok = 0
     for uid in db.user_ids():
         try:
@@ -442,36 +389,108 @@ async def broadcast(m: Message, bot: Bot):
             ok += 1
         except Exception:
             pass
-    await m.answer(f"Yuborildi: {ok}")
+    await m.answer(f"📣 Yuborildi: {ok}")
+
+
+MSGS = {
+    "confirmed": "✅ Buyurtmangiz <b>{n}</b> qabul qilindi! Haydovchi tez orada biriktiriladi.",
+    "done": "🏁 Buyurtma <b>{n}</b> bajarildi. Xizmatimizdan foydalanganingiz uchun rahmat! 🙏",
+    "cancelled": "❌ Afsuski, buyurtma <b>{n}</b> bekor qilindi.\nSavollar uchun: {tel}",
+}
+
+
+async def refresh_admin_card(msg: Message, o):
+    try:
+        await msg.edit_text("🔔 " + ui.order_card(o, db.get_user(o["tg_id"])), reply_markup=admin_kb(o))
+    except TelegramBadRequest:
+        pass
 
 
 @router.callback_query(F.data.startswith("adm:"))
-async def admin_action(c: CallbackQuery, bot: Bot):
-    # Guruhda bosilganda ham ADMIN_IDS ichidagi odam bo'lishi shart
+async def admin_action(c: CallbackQuery, bot: Bot, state: FSMContext):
     if not is_admin(c.from_user.id):
         return await c.answer("Ruxsat yo'q", show_alert=True)
-    _, status, oid = c.data.split(":")
+    _, act, oid = c.data.split(":")
     oid = int(oid)
     o = db.get_order(oid)
     if not o:
         return await c.answer("Topilmadi")
-    db.set_status(oid, status)
+    if act == "driver":
+        await state.set_state(AdminDriver.wait)
+        await state.set_data({"oid": oid, "card": c.message.message_id, "chat": c.message.chat.id})
+        await c.message.answer(f"🚗 <b>{num(oid)}</b> uchun haydovchi ma'lumotini yuboring:\n"
+                               "<i>Ism, telefon, mashina rusumi va raqami</i>\n\nBekor qilish: /cancel")
+        return await c.answer()
+    db.set_status(oid, act)
     o = db.get_order(oid)
-    await c.message.edit_text("🔔 " + order_text(o, True), reply_markup=kb.admin_order(oid, status))
-    msgs = {
-        "confirmed": f"✅ Buyurtmangiz <b>#{oid}</b> qabul qilindi! Operator siz bilan bog'lanadi.",
-        "done": f"🏁 Buyurtma <b>#{oid}</b> bajarildi. Rahmat, yana kutamiz! 🙏",
-        "cancelled": f"❌ Afsuski, buyurtma <b>#{oid}</b> bekor qilindi. Savollar bo'lsa: {h(config.SUPPORT_PHONE)}",
-    }
+    await refresh_admin_card(c.message, o)
     try:
-        await bot.send_message(o["tg_id"], msgs[status])
+        await bot.send_message(o["tg_id"], MSGS[act].format(n=num(oid), tel=h(config.SUPPORT_PHONE)))
+        if act == "done":
+            b = InlineKeyboardBuilder()
+            for i in range(1, 6):
+                b.button(text="⭐" * i, callback_data=f"rate:{oid}:{i}")
+            b.adjust(3, 2)
+            await bot.send_message(o["tg_id"], "Xizmatni baholang 👇", reply_markup=b.as_markup())
     except Exception:
         pass
-    await c.answer("Yangilandi")
+    await c.answer("Yangilandi ✅")
+
+
+@router.message(AdminDriver.wait, Command("cancel"))
+async def driver_cancel(m: Message, state: FSMContext):
+    await state.clear()
+    await m.answer("Bekor qilindi.")
+
+
+@router.message(AdminDriver.wait, F.text)
+async def driver_set(m: Message, state: FSMContext, bot: Bot):
+    d = await state.get_data()
+    await state.clear()
+    oid = d["oid"]
+    db.update_order(oid, driver=m.text.strip()[:300], status="confirmed")
+    o = db.get_order(oid)
+    try:
+        await bot.send_message(
+            o["tg_id"], f"🚗 <b>Haydovchi biriktirildi!</b>  ·  {num(oid)}\n{ui.LINE}\n{h(o['driver'])}\n\n"
+            "Haydovchi siz bilan bog'lanadi. Yaxshi yo'l! 🙌")
+    except Exception:
+        await m.answer("⚠️ Mijozga xabar yetmadi.")
+    try:
+        await bot.edit_message_text("🔔 " + ui.order_card(o, db.get_user(o["tg_id"])), chat_id=d["chat"],
+                                    message_id=d["card"], reply_markup=admin_kb(o))
+    except Exception:
+        pass
+    await m.answer(f"✅ {num(oid)} — haydovchi mijozga yuborildi.")
+
+
+@router.callback_query(F.data.startswith("rate:"))
+async def rate(c: CallbackQuery, bot: Bot):
+    _, oid, n = c.data.split(":")
+    o = db.get_order(int(oid))
+    if not o or o["tg_id"] != c.from_user.id:
+        return await c.answer()
+    db.update_order(int(oid), rating=int(n))
+    await c.message.edit_text(f"Rahmat! Bahoyingiz: {'⭐' * int(n)} 🙏")
+    if int(n) <= 3:
+        for t in targets():
+            try:
+                await bot.send_message(t, f"⚠️ {num(oid)} buyurtmaga past baho: {'⭐' * int(n)}")
+            except Exception:
+                pass
+    await c.answer("Rahmat!")
+
+
+# ───────── eskirgan tugmalar / boshqa xabarlar ─────────
+@router.callback_query(F.data.startswith(("s:", "nav:")) | (F.data == "ok"))
+async def stale(c: CallbackQuery):
+    await c.answer("Sessiya tugagan. Qaytadan boshlang 🙂", show_alert=True)
+    try:
+        await c.message.delete()
+    except Exception:
+        pass
 
 
 @router.message()
-async def fallback(m: Message, state: FSMContext):
-    if await state.get_state():
-        return await m.answer("Iltimos, yuqoridagi tugmalardan foydalaning yoki «❌ Bekor qilish» ni bosing.")
+async def fallback(m: Message):
     await m.answer("Menyudan bo'lim tanlang 👇", reply_markup=kb.main_menu())

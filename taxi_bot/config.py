@@ -49,3 +49,15 @@ STATUS_NAMES = {
 
 def money(n: int) -> str:
     return f"{n:,}".replace(",", " ") + " so'm"
+
+# ───── v2: hududlar, sana ─────
+DISTRICTS = {
+    "T": ["Chilonzor", "Yunusobod", "Sergeli", "Mirzo Ulug'bek", "Yakkasaroy", "Olmazor",
+          "Shayxontohur", "Uchtepa", "Yashnobod", "Mirobod", "Bektemir", "Yangihayot",
+          "Toshkent viloyati", "Boshqa joy"],
+    "X": ["Urganch shahri", "Xiva", "Xonqa", "Shovot", "Bog'ot", "Gurlan", "Qo'shko'pir",
+          "Yangiariq", "Yangibozor", "Hazorasp", "Tuproqqal'a", "Urganch tumani", "Boshqa joy"],
+}
+WEEKDAYS = ["Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba", "Yakshanba"]
+MONTHS = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust",
+          "sentabr", "oktyabr", "noyabr", "dekabr"]
