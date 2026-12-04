@@ -4,7 +4,7 @@ import { audit } from "../lib/shop";
 export const authRoutes = newApp();
 
 const form = (kind: "login" | "register", next: string, err = "", v: Record<string, string> = {}, area = "") => h`
-<div style="max-width:440px;margin:32px auto"><div class="card"><h1 style="margin-top:0">${area ? area : kind === "login" ? "Kirish" : "Ro'yxatdan o'tish"}</h1>
+<div class="authw"><div class="authb"><b>IMPRO MARKET</b><span>Sizning tanlovingiz. Bizning imkoniyatimiz.</span><ul><li>Tekshirilgan sotuvchilar</li><li>Butun respublika bo'ylab yetkazish</li><li>14 kun ichida qaytarish</li></ul></div><div class="card authc"><h1 style="margin-top:0">${area ? area : kind === "login" ? "Kirish" : "Ro'yxatdan o'tish"}</h1>
 ${err ? h`<div class="alert err" role="alert">${err}</div>` : ""}
 <form method="post" novalidate>
  <input type="hidden" name="next" value="${next}">

@@ -5,6 +5,10 @@ import { catIcon, LOGO, LOGO_W } from "./icons";
 import { ROLE_LABELS } from "../lib/rbac";
 
 export const IC = {
+  trash: raw('<svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>'),
+  truck: raw('<svg class="ico" viewBox="0 0 24 24"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg>'),
+  shield: raw('<svg class="ico" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>'),
+  undo: raw('<svg class="ico" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>'),
   heart: raw('<svg class="ico" viewBox="0 0 24 24"><path d="M12 21s-7-4.6-9.3-9A5.2 5.2 0 0 1 12 6.5 5.2 5.2 0 0 1 21.3 12C19 16.4 12 21 12 21z"/></svg>'),
   cart: raw('<svg class="ico" viewBox="0 0 24 24"><path d="M3 4h2l2.4 11h10.2L20 7H6.2"/><circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/></svg>'),
   user: raw('<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>'),
@@ -37,11 +41,11 @@ function workLayout(x: Ctx, p: Page): string {
   const logo = raw(LOGO.s.replace(/#171923/g, "#ffffff"));
   return "<!doctype html>" + h`<html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow">
 <title>${p.title.includes("IMPRO") ? p.title : p.title + " — IMPRO MARKET"}</title><meta name="theme-color" content="#171923"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript><link rel="stylesheet" href="/app.css?v=5"></head>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript><link rel="stylesheet" href="/app.css?v=6"></head>
 <body class="work"><header class="wtop"><div class="wi"><a href="${admin ? "/admin/dashboard" : "/seller/dashboard"}" class="wlogo" aria-label="IMPRO MARKET">${logo}</a><span class="wbadge">${label}</span><span class="grow"></span>
 ${u && (u.role === "admin" || u.role === "seller") ? h`<a class="wl" href="/" target="_blank" rel="noopener">Saytni ko'rish ↗</a><span class="wu">${e((u.name || "Foydalanuvchi").split(" ")[0])}${u.admin_role ? h` · ${ROLE_LABELS[u.admin_role] ?? u.admin_role}` : ""}</span><form method="post" action="/logout" style="margin:0"><button class="wout">Chiqish</button></form>` : h`<a class="wl" href="/">← Saytga qaytish</a>`}</div></header>
 <main class="wmain" id="main">${x.flash ? h`<div class="alert ${x.flash.t}" role="status">${x.flash.m}</div>` : ""}${p.body}</main>
-<div class="toast" id="toast" role="status" aria-live="polite"></div><script src="/app.js?v=5" defer></script></body></html>`.s;
+<div class="toast" id="toast" role="status" aria-live="polite"></div><script src="/app.js?v=6" defer></script></body></html>`.s;
 }
 export function layout(x: Ctx, p: Page): string {
   if (/^\/(admin|seller)(\/|$)/.test(x.path)) return workLayout(x, p);
@@ -57,7 +61,7 @@ export function layout(x: Ctx, p: Page): string {
 <meta property="og:title" content="${p.title}"><meta property="og:description" content="${desc}"><meta property="og:type" content="website"><meta property="og:site_name" content="IMPRO MARKET"><meta property="og:url" content="${canon}"><meta property="og:image" content="${p.image ? (p.image.startsWith("http") ? p.image : x.origin + p.image) : x.origin + "/logo.png"}">
 <meta name="theme-color" content="#14151f"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
-<link rel="stylesheet" href="/app.css?v=5">${(p.ld ?? []).map((j) => raw(`<script type="application/ld+json">${JSON.stringify(j).replace(/</g, "\\u003c")}</script>`))}</head><body>
+<link rel="stylesheet" href="/app.css?v=6">${(p.ld ?? []).map((j) => raw(`<script type="application/ld+json">${JSON.stringify(j).replace(/</g, "\\u003c")}</script>`))}</head><body>
 <div class="announce">${T("announce")} · <b>${T("tagline")}</b></div>
 <header class="top"><div class="wrap"><div class="hd">
  <a href="/" class="logo" aria-label="IMPRO MARKET">${LOGO_W}</a>
@@ -81,5 +85,5 @@ ${x.demo ? h`<div class="demo">DEMO: bu saytdagi do'konlar va mahsulotlar sinov 
  <div><h4>Huquqiy</h4><a href="/legal/offer">Ommaviy oferta</a><a href="/legal/privacy">Maxfiylik siyosati</a><a href="/legal/returns">Qaytarish siyosati</a><a href="/credits">Rasm mualliflari</a></div></div>
  <p class="sm" style="margin-top:24px">© ${new Date().getFullYear()} IMPRO MARKET · O'zbekiston</p></div></footer>
 <nav class="bnav" aria-label="Mobil">${nav("/", T("home"), IC.home, "home")}${nav("/catalog", T("catalog"), IC.grid, "catalog")}${nav("/cart", T("cart"), IC.cart, "cart", x.cartCount)}${nav("/wishlist", T("fav"), IC.heart, "fav")}${nav(u ? "/account" : "/login", u ? T("profile") : T("login"), IC.user, "account")}</nav>
-${p.buybar ?? ""}<div class="toast" id="toast" role="status" aria-live="polite"></div><script src="/app.js?v=5" defer></script></body></html>`.s;
+${p.buybar ?? ""}<div class="toast" id="toast" role="status" aria-live="polite"></div><script src="/app.js?v=6" defer></script></body></html>`.s;
 }
