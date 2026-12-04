@@ -1,7 +1,8 @@
 // Scheduled jobs (every minute). Each job is idempotent and bounded.
 import type { Env } from "./types";
 import { expireOrders, notify, setting } from "./shop";
-import { flushOutbox, tgToStaff } from "./tg";
+import { flushOutbox, tgToStaff, siteUrl } from "./tg";
+import { setupBot } from "../routes/bot";
 
 async function stockAlerts(db: D1Database) {
   const rows = (await db.prepare("SELECT a.user_id,a.product_id,p.title,p.slug,p.stock FROM stock_alerts a JOIN products p ON p.id=a.product_id WHERE p.stock>0 AND p.status='active' LIMIT 20").all<any>()).results;
@@ -57,10 +58,21 @@ async function prune(db: D1Database) {
   ]);
 }
 
+// Configure webhook/commands/menu once per BOT_SETUP_VER (re-runs after a deploy that bumps it). Marked done only if Telegram accepted it.
+const BOT_SETUP_VER = "2";
+async function autoSetupBot(env: Env) {
+  if (!env.BOT_TOKEN || !env.WEBHOOK_SECRET || env.TG_API) return;
+  if ((await setting(env.DB, "bot_setup_ver")) === BOT_SETUP_VER) return;
+  const out = await setupBot(env, await siteUrl(env.DB));
+  console.log("bot setup", out.join(" | "));
+  if (out.some((x) => x.startsWith("webhook: OK")) && out.some((x) => x.startsWith("getMe: @")))
+    await env.DB.prepare("INSERT INTO settings(k,v) VALUES('bot_setup_ver',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(BOT_SETUP_VER).run();
+}
+
 export async function runCron(env: Env) {
   const db = env.DB; const jobs: [string, () => Promise<unknown>][] = [
     ["expire", () => expireOrders(db)], ["flush", () => flushOutbox(env, 50)], ["stock", () => stockAlerts(db)], ["reviews", () => reviewAsks(db)],
-    ["lowstock", () => lowStock(db)], ["digest", () => digest(db)], ["prune", () => prune(db)],
+    ["lowstock", () => lowStock(db)], ["digest", () => digest(db)], ["prune", () => prune(db)], ["botsetup", () => autoSetupBot(env)],
   ];
   for (const [n, f] of jobs) { try { await f(); } catch (e) { console.error("cron", n, e); } }
 }

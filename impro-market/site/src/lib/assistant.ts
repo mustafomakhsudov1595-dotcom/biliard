@@ -23,12 +23,14 @@ export async function knowledge(db: D1Database) {
 
 // ───────── product search used by the assistant (same rules as the site search) ─────────
 export async function findProducts(db: D1Database, q: string, o: { max?: number | null; min?: number | null; limit?: number } = {}) {
-  const words = norm(q).split(" ").filter((w) => w.length > 1).slice(0, 5);
+  const STOP = new Set(["kerak", "bormi", "bor", "menga", "uchun", "iltimos", "qancha", "narxi", "narx", "qidiryapman", "olmoqchiman", "sotib", "pls", "please", "nuzhen", "нужен", "есть", "ва", "va", "bilan", "gacha", "dan", "arzon", "yaxshi"]);
+  const words = norm(q).split(" ").filter((w) => w.length > 1 && !STOP.has(w)).slice(0, 5);
   const price: string[] = []; const pa: unknown[] = [];
   if (o.max) { price.push("p.price<=?"); pa.push(o.max); } if (o.min) { price.push("p.price>=?"); pa.push(o.min); }
   const lim = o.limit ?? 5;
-  const clause = (join: "AND" | "OR") => words.map((t) => "(" + expand(t).map(() => "p.search_text LIKE ?").join(" OR ") + ")").join(` ${join} `);
-  const args = () => words.flatMap((t) => expand(t).map((x) => `%${x.replace(/[%_]/g, "")}%`));
+  const CAT = "p.category_id IN (SELECT id FROM categories WHERE lower(name_uz) LIKE ? OR parent_id IN (SELECT id FROM categories WHERE lower(name_uz) LIKE ?))";
+  const clause = (join: "AND" | "OR") => words.map((t) => "(" + expand(t).map(() => "p.search_text LIKE ?").join(" OR ") + " OR " + CAT + ")").join(` ${join} `);
+  const args = () => words.flatMap((t) => { const x = `%${t.replace(/[%_]/g, "")}%`; return [...expand(t).map((e) => `%${e.replace(/[%_]/g, "")}%`), x, x]; });
   const run = async (w: string, a: unknown[], order: string) => (await db.prepare(`${PRODUCT_SQL}${w ? " AND (" + w + ")" : ""}${price.length ? " AND " + price.join(" AND ") : ""} ORDER BY ${order} LIMIT ${lim}`).bind(...a, ...pa).all<any>()).results;
   const order = "p.stock>0 DESC,p.rating_count DESC,p.sold_count DESC,p.id DESC";
   if (!words.length) return run("", [], order);
@@ -47,7 +49,10 @@ export async function shoppingAssist(env: Env, i: { text: string; history?: Msg[
   const plan = await ask(env, { system: `[PLANNER] You route messages for an Uzbek online marketplace. Output ONLY JSON: {"intent":"search|policy|human|chitchat","query":"2-4 product keywords in the user's words (transliterate to Latin if needed)","max_price":number|null,"min_price":number|null}. Prices are in UZS (so'm); "ming"=thousand, "mln"=million. intent=policy for delivery/returns/payment/seller questions; human if the user asks for an operator/person or complains; chitchat for greetings/thanks.`, messages: [...hist.slice(-2), { role: "user", content: text }], max: 160, temp: 0, json: true }, { kind: "plan", actor: i.actor, perHour: 40, userId: i.userId, chatId: i.chatId });
   if (!plan.ok && (plan.error === "rate_limited" || plan.error === "daily_cap")) return { reply: plan.error === "rate_limited" ? "Juda ko'p so'rov yubordingiz. Birozdan keyin qayta urinib ko'ring." : "AI yordamchi bugungi limitga yetdi. Qidiruvdan foydalaning.", products: [], escalate: false, ai: false, error: plan.error };
   const p = plan.ok ? parseJson<{ intent?: string; query?: string; max_price?: number | null; min_price?: number | null }>(plan.text) : null;
-  const intent = p?.intent && ["search", "policy", "human", "chitchat"].includes(p.intent) ? p.intent : "search";
+  let intent = p?.intent && ["search", "policy", "human", "chitchat"].includes(p.intent) ? p.intent : "search";
+  // deterministic guard: policy/human questions must never be treated as product searches
+  if (/yetkaz|dostavka|доставк|deliver|qaytar|возврат|return|refund|to'?lov|оплат|payment|click|payme|kafolat|garant/i.test(text) && !/\d\s*(ming|mln|so'?m)/i.test(text)) intent = "policy";
+  if (/operator|odam bilan|человек|оператор|human agent/i.test(text)) intent = "human";
   // 2. grounded retrieval
   let products: any[] = [];
   if (intent === "search") products = await findProducts(db, p?.query || text, { max: p?.max_price ? Number(p.max_price) : null, min: p?.min_price ? Number(p.min_price) : null });
