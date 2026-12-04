@@ -55,13 +55,14 @@ export function layout(x: Ctx, p: Page): string {
   const canon = p.canonical ?? x.origin + x.path;
   const desc = p.desc ?? "IMPRO MARKET — O'zbekistondagi ko'p sotuvchili marketplace. Elektronika, kiyim, uy-ro'zg'or va boshqalar.";
   const nav = (href: string, label: string, icon: Raw, key: string, badge = 0) => h`<a href="${href}" class="${p.active === key ? "on" : ""}">${icon}${key === "cart" ? h`<span class="badge hidden" data-cartc>0</span>` : ""}<span>${label}</span></a>`;
-  return "<!doctype html>" + h`<html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  const pv = x.v.d; const dv = pv && pv !== "1" ? pv : undefined; const FONTS: Record<string, string> = { "3": "Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700", "4": "Space+Grotesk:wght@500;600;700", "5": "Playfair+Display:wght@500;600;700" };
+  return "<!doctype html>" + h`<html lang="${lang}"${dv ? raw(` data-d="${dv}"`) : ""}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${p.title}${p.title.includes("IMPRO") ? "" : " — IMPRO MARKET"}</title><meta name="description" content="${desc}">
 <link rel="canonical" href="${canon}">${p.noindex ? raw('<meta name="robots" content="noindex">') : ""}
 <meta property="og:title" content="${p.title}"><meta property="og:description" content="${desc}"><meta property="og:type" content="website"><meta property="og:site_name" content="IMPRO MARKET"><meta property="og:url" content="${canon}"><meta property="og:image" content="${p.image ? (p.image.startsWith("http") ? p.image : x.origin + p.image) : x.origin + "/logo.png"}">
-<meta name="theme-color" content="#14151f"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="${dv === "2" || dv === "3" || dv === "4" ? "#ffffff" : dv === "5" ? "#0e0f17" : "#14151f"}"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
-<link rel="stylesheet" href="/app.css?v=6">${(p.ld ?? []).map((j) => raw(`<script type="application/ld+json">${JSON.stringify(j).replace(/</g, "\\u003c")}</script>`))}</head><body>
+<link rel="stylesheet" href="/app.css?v=6">${dv ? raw(`<link rel="stylesheet" href="/themes.css?v=2">${FONTS[dv] ? `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=${FONTS[dv]}&display=swap">` : ""}`) : ""}${(p.ld ?? []).map((j) => raw(`<script type="application/ld+json">${JSON.stringify(j).replace(/</g, "\\u003c")}</script>`))}</head><body>
 <div class="announce">${T("announce")} · <b>${T("tagline")}</b></div>
 <header class="top"><div class="wrap"><div class="hd">
  <a href="/" class="logo" aria-label="IMPRO MARKET">${LOGO_W}</a>
@@ -85,5 +86,5 @@ ${x.demo ? h`<div class="demo">DEMO: bu saytdagi do'konlar va mahsulotlar sinov 
  <div><h4>Huquqiy</h4><a href="/legal/offer">Ommaviy oferta</a><a href="/legal/privacy">Maxfiylik siyosati</a><a href="/legal/returns">Qaytarish siyosati</a><a href="/credits">Rasm mualliflari</a></div></div>
  <p class="sm" style="margin-top:24px">© ${new Date().getFullYear()} IMPRO MARKET · O'zbekiston</p></div></footer>
 <nav class="bnav" aria-label="Mobil">${nav("/", T("home"), IC.home, "home")}${nav("/catalog", T("catalog"), IC.grid, "catalog")}${nav("/cart", T("cart"), IC.cart, "cart", x.cartCount)}${nav("/wishlist", T("fav"), IC.heart, "fav")}${nav(u ? "/account" : "/login", u ? T("profile") : T("login"), IC.user, "account")}</nav>
-${p.buybar ?? ""}<div class="toast" id="toast" role="status" aria-live="polite"></div><script src="/app.js?v=6" defer></script></body></html>`.s;
+${p.buybar ?? ""}${pv ? raw('<nav class="dsw" aria-label="Dizayn variantlari"><b>Dizayn</b>' + [1,2,3,4,5].map((n) => `<a href="/?d=${n}" class="${(pv ?? "1") === String(n) ? "on" : ""}" data-d="${n}">${n}</a>`).join("") + '<a href="/?d=0" class="x" title="Yopish">✕</a></nav>') : ""}<div class="toast" id="toast" role="status" aria-live="polite"></div><script src="/app.js?v=6" defer></script></body></html>`.s;
 }

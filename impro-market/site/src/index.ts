@@ -10,12 +10,15 @@ import { botRoutes } from "./routes/bot";
 import { aiRoutes } from "./routes/ai";
 import { verifyInitData } from "./lib/tg";
 import type { Env } from "./lib/types";
+import { setCookie, deleteCookie } from "hono/cookie";
 
 const app = newApp();
 app.use("*", async (c, next) => {
   const u0 = new URL(c.req.url); const p = u0.pathname;
   if (p.length > 1 && p.endsWith("/") && (c.req.method === "GET" || c.req.method === "HEAD")) return c.redirect(p.replace(/\/+$/, "") + u0.search, 301);
   if (p.startsWith("/api/v1/webhooks") || p.startsWith("/api/tg") || p === "/api/health") return next();
+  // Design preview: /?d=1..5 picks a variant (cookie), d=0 resets. Redirects to the clean URL.
+  if (c.req.method === "GET" && u0.searchParams.has("d")) { const d = u0.searchParams.get("d") ?? ""; u0.searchParams.delete("d"); if (/^[1-5]$/.test(d)) setCookie(c, "im_d", d === "1" ? "1" : d, { path: "/", maxAge: 30 * 86400, sameSite: "Lax" }); else deleteCookie(c, "im_d", { path: "/" }); return c.redirect(u0.pathname + u0.search, 302); }
   // Static assets first (css/js/logo/favicon)
   if (/\.(css|js|png|svg|ico|webp|jpg|woff2?)$/.test(p) && !p.startsWith("/media/") && !p.startsWith("/img/ph/")) { const r = await c.env.ASSETS.fetch(c.req.raw); if (r.status !== 404) { const h2 = new Response(r.body, r); h2.headers.set("cache-control", p.startsWith("/img/p/") ? "public, max-age=31536000, immutable" : /\.(css|js)$/.test(p) ? "public, max-age=0, must-revalidate" : "public, max-age=86400"); return h2; } }
   await context(c); await next();
