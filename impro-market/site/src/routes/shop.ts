@@ -24,7 +24,7 @@ async function list(db: D1Database, f: Q) {
   if (f.min) { w.push("p.price>=?"); a.push(f.min); }
   if (f.max) { w.push("p.price<=?"); a.push(f.max); }
   if (f.rating) { w.push("p.rating_avg>=? AND p.rating_count>0"); a.push(f.rating); }
-  if (f.q) for (const t of norm(f.q).split(" ").filter(Boolean).slice(0, 6)) { const ex = expand(t); w.push("(" + ex.map(() => "p.search_text LIKE ?").join(" OR ") + ")"); a.push(...ex.map((x) => `%${x.replace(/[%_]/g, "")}%`)); }
+  if (f.q) for (const t of norm(f.q).split(" ").filter(Boolean).slice(0, 6)) { const ex = expand(t); w.push("(" + ex.map(() => "p.search_text LIKE ?").join(" OR ") + " OR p.category_id IN (SELECT id FROM categories WHERE replace(lower(name_uz),'''','') LIKE ? OR parent_id IN (SELECT id FROM categories WHERE replace(lower(name_uz),'''','') LIKE ?)))"); const cl = `%${t.replace(/[%_]/g, "")}%`; a.push(...ex.map((x) => `%${x.replace(/[%_]/g, "")}%`), cl, cl); }
   const where = w.length ? " AND " + w.join(" AND ") : "";
   const order = { price_asc: "p.price ASC", price_desc: "p.price DESC", new: "p.created_at DESC,p.id DESC", rating: "p.rating_avg DESC,p.rating_count DESC", popular: "p.sold_count DESC,p.rating_count DESC" }[f.sort ?? ""] ?? "p.sold_count DESC,p.id DESC";
   const page = Math.max(1, f.page ?? 1);
