@@ -20,3 +20,5 @@ export const catIcon = (slug: string, size = 24): Raw => raw(`<svg class="ico" w
 export const LOGO = raw(`<svg class="logo-svg" viewBox="0 0 214 52" role="img" aria-label="IMPRO MARKET"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b73ff"/><stop offset="1" stop-color="#3d1fd1"/></linearGradient></defs>
 <path d="M14 15.5a9 9 0 0 1 18 0" fill="none" stroke="#5a3df0" stroke-width="3.6" stroke-linecap="round"/><path d="M5 17h36l3.4 27c.2 1.5-1 2.8-2.5 2.8H4.1c-1.5 0-2.7-1.300-2.5-2.800z" fill="url(#lg)"/><path d="M11 40l9.500-15 7 7 9-12.500" fill="none" stroke="#fff" stroke-width="5.200" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="56" y="30" font-family="Manrope,Inter,sans-serif" font-weight="800" font-size="27" letter-spacing="-.5" fill="#171923">IMPRO</text><text x="57" y="46" font-family="Manrope,Inter,sans-serif" font-weight="600" font-size="10.500" letter-spacing="7.200" fill="#171923">MARKET</text></svg>`);
+
+export const LOGO_W = raw((LOGO as any).s.replace(/#171923/g, "#ffffff"));
