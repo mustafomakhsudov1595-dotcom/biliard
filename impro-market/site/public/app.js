@@ -35,4 +35,7 @@ addEventListener("pageshow",()=>document.documentElement.classList.remove("nav")
 
 // heroAuto: gentle autoplay of the banner carousel on small screens
 const hero=$("#hero");if(hero&&hero.children.length>1&&matchMedia("(max-width:959px)").matches&&!matchMedia("(prefers-reduced-motion:reduce)").matches){let i=0,t;const go=()=>{i=(i+1)%hero.children.length;hero.scrollTo({left:hero.children[i].offsetLeft-hero.offsetLeft-16,behavior:"smooth"})};const start=()=>{clearInterval(t);t=setInterval(go,5000)};start();hero.addEventListener("touchstart",()=>clearInterval(t),{passive:true});hero.addEventListener("touchend",()=>setTimeout(start,8000),{passive:true})}
+
+// live order status: reload the page when the status changes (checks every 20s while the tab is visible)
+const po=$("[data-poll]");if(po){const cur=po.getAttribute("data-status");const tick=()=>{if(document.hidden)return;fetch(po.getAttribute("data-poll"),{cache:"no-store"}).then(r=>r.json()).then(r=>{if(r.status&&r.status!==cur)location.reload()}).catch(()=>{})};setInterval(tick,20000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick()})}
 })();

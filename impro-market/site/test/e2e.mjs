@@ -199,9 +199,14 @@ console.log("\n[13] Telegram bot + AI assistant");
     bpart = (JSON.stringify(toSeller[0]?.p.reply_markup ?? {}).match(/sp:(\d+):packing/) ?? [])[1]; ok(!!bpart, "seller message has inline status button"); }
   await reset(); await hook(cb(5001, `sp:${bpart}:packing`)); { const l = await tglog(); ok(l.some((x) => x.method === "answerCallbackQuery" && /⛔/.test(x.p.text ?? "")), "customer cannot press seller button"); }
   await reset(); await hook(cb(5003, `sp:${bpart}:packing`)); { const l = await tglog(); ok(l.some((x) => x.method === "answerCallbackQuery" && /✔/.test(x.p.text ?? "")), "seller sets 'packing' from Telegram");
-    const pg = (await S.text(`/seller/orders/${bpart}`)).t; ok(/Yig(&#39;|')ilmoqda/.test(pg), "web shows status changed by bot"); }
+    const pg = (await S.text(`/seller/orders/${bpart}`)).t; ok(/Tayyorlanmoqda/.test(pg), "web shows status changed by bot"); }
   await reset(); await hook(cb(5003, `sp:${bpart}:delivered`)); { const l = await tglog(); ok(l.some((x) => x.method === "answerCallbackQuery" && /\S/.test(x.p.text ?? "") && !/✔/.test(x.p.text)), "illegal jump from bot refused"); }
 
+  // customer tracking: wording, timeline, live-status endpoint, notification text
+  { const oid2 = (await C.text("/orders")).t.match(/\/order\/(\d+)/)?.[1]; const od = (await C.text(`/order/${oid2}`)).t; ok(/class="trk/.test(od) && /Tayyorlanmoqda/.test(od) && /Yo&#39;lda|Yo'lda/.test(od) && /Yetkazildi/.test(od), "customer order page shows Qabul/Tayyorlanmoqda/Yo'lda/Yetkazildi steps");
+    ok(/ostate/.test(od) && /data-poll/.test(od), "status banner + live poll marker present"); }
+  { const num = ((await C.text("/orders")).t.match(/<b>(IM-[A-Z0-9-]+)<\/b>/) ?? [])[1]; const j = await (await ANON.req(`/api/order-status/${num}`)).json(); ok(typeof j.status === "string", "order status endpoint returns status"); const r = await ANON.req("/api/order-status/NOPE-1"); ok(r.status === 404, "unknown order → 404"); }
+  { const nt = (await C.text("/notifications")).t; ok(/Sotuvchi buyurtmangizni tayyorlamoqda/.test(nt) && /yo&#39;lda|yo'lda/i.test(nt), "customer got status notifications with friendly wording"); }
   // blocked chat handling, inline mode, settings
   { await hook(msg(666, "/start")); await C.req("/x"); ok(true, "chat 666 registered (will 403 on send)"); }
   await reset(); await hook({ update_id: 1, inline_query: { id: "iq1", from: { id: 5001 }, query: "samsung" } }); { const l = await tglog(); const a = l.find((x) => x.method === "answerInlineQuery"); ok(!!a && a.p.results.length >= 1, "inline query returns products"); }

@@ -1,8 +1,18 @@
 import { tgToUser, html as tgHtml } from "./tg";
 import { norm } from "./search";
 export const PART_FLOW = ["pending_payment", "confirmed", "packing", "ready", "shipped", "delivered"] as const;
-export const STATUS_UZ: Record<string, string> = { pending_payment: "To'lov kutilmoqda", confirmed: "Tasdiqlandi", packing: "Yig'ilmoqda", ready: "Topshirishga tayyor", shipped: "Yo'lda", delivered: "Yetkazildi", failed_delivery: "Yetkazib bo'lmadi", cancelled: "Bekor qilindi", expired: "Muddati tugadi", returned: "Qaytarildi" };
+export const STATUS_UZ: Record<string, string> = { pending_payment: "To'lov kutilmoqda", confirmed: "Tasdiqlandi", packing: "Tayyorlanmoqda", ready: "Topshirishga tayyor", shipped: "Yo'lda", delivered: "Yetkazildi", failed_delivery: "Yetkazib bo'lmadi", cancelled: "Bekor qilindi", expired: "Muddati tugadi", returned: "Qaytarildi" };
 const SELLER_NEXT: Record<string, string[]> = { confirmed: ["packing", "cancelled"], packing: ["ready", "cancelled"], ready: ["shipped"], shipped: ["delivered", "failed_delivery"], failed_delivery: ["shipped", "cancelled"] };
+// Customer-facing wording for each seller status (used in notifications and the tracking page).
+export const CUST_MSG: Record<string, string> = {
+  confirmed: "Buyurtmangiz qabul qilindi, sotuvchiga yuborildi",
+  packing: "Sotuvchi buyurtmangizni tayyorlamoqda 📦",
+  ready: "Buyurtmangiz tayyor, yetkazib berishga topshiriladi",
+  shipped: "Buyurtmangiz yo'lda 🚚",
+  delivered: "Buyurtmangiz yetkazildi ✅ Xaridingiz uchun rahmat!",
+  failed_delivery: "Yetkazib berib bo'lmadi. Sotuvchi siz bilan bog'lanadi",
+  cancelled: "Buyurtma bekor qilindi",
+};
 export const sellerNext = (s: string) => SELLER_NEXT[s] ?? [];
 
 export interface Line { product_id: number; title: string; slug: string; price: number; old_price: number | null; qty: number; stock: number; store_id: number; store_name: string; category_id: number; cost_price: number | null; image: string | null; }
@@ -157,7 +167,7 @@ export async function setPartStatus(db: D1Database, partId: number, to: string, 
     await db.batch([db.prepare("INSERT INTO ledger(store_id,part_id,type,bucket,amount) VALUES(?,?,'settle','pending',?)").bind(p.store_id, partId, -net), db.prepare("INSERT INTO ledger(store_id,part_id,type,bucket,amount) VALUES(?,?,'settle','available',?)").bind(p.store_id, partId, net), db.prepare("UPDATE products SET sold_count=sold_count+(SELECT COALESCE(SUM(qty),0) FROM order_items WHERE part_id=? AND product_id=products.id) WHERE id IN (SELECT product_id FROM order_items WHERE part_id=?)").bind(partId, partId)]);
   }
   await recomputeOrder(db, p.order_id, p.payment_method, actor);
-  await notify(db, p.user_id, `Buyurtma ${p.number}: ${STATUS_UZ[to]}`, note ? String(note).slice(0, 200) : "", { link: `/order/${p.order_id}` });
+  await notify(db, p.user_id, `Buyurtma ${p.number}: ${STATUS_UZ[to]}`, [CUST_MSG[to] ?? "", note ? "Izoh: " + String(note).slice(0, 200) : ""].filter(Boolean).join("\n"), { link: `/order/${p.order_id}` });
   return { ok: true };
 }
 export async function recomputeOrder(db: D1Database, orderId: number, paymentMethod: string, actor: number | null) {
