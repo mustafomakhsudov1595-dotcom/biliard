@@ -346,3 +346,8 @@ html[data-d="7"] .fbody label{text-transform:none;letter-spacing:0;font-size:13.
 html[data-d="7"] .fbody label.row{font-weight:600}
 html[data-d="7"] .fbody .btn{min-height:42px;border-radius:12px;padding:0 16px}
 @media(min-width:1100px){html[data-d="7"] .layout .grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}}
+/* fixes: deal section text colour, mobile product gallery box */
+html[data-d="7"] .sec.deal .pc,html[data-d="7"] .sec.deal .pc .t,html[data-d="7"] .sec.deal .pc .price,html[data-d="7"] .sec.deal .pc a{color:#171923}
+html[data-d="7"] .sec.deal .pc .br,html[data-d="7"] .sec.deal .pc .old{color:#9496A6}
+html[data-d="7"] .sec.deal .pc .add{color:#fff}
+html[data-d="7"] .sec.deal .pc .lowst{color:#D6541E}

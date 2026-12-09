@@ -470,3 +470,5 @@ input[type=file]::file-selector-button:hover{background:var(--v)}
  .tw td:empty{display:none!important}
  .tw td input{max-width:150px}.tw td .btn,.tw td form{margin-left:auto}
 }
+@media(max-width:600px){.gal .main{aspect-ratio:auto!important;width:auto!important;height:min(88vw,380px)!important;max-height:none!important;margin:0 calc(var(--g) * -1)!important;border-radius:0 0 24px 24px!important;background:#fff}.gal .main img{width:100%;height:100%;object-fit:cover!important}}
+.buybar{transform:translateY(190%);opacity:0;pointer-events:none;transition:transform .28s,opacity .2s}.buybar.on{transform:none;opacity:1;pointer-events:auto}
