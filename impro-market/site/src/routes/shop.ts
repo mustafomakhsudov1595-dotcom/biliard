@@ -20,7 +20,7 @@ const rail = (items: any[], favs: Set<number>, lang: string) => h`<div class="ra
 const emptyBox = (em: string, t: string, d: string, link = "/catalog", lt = "Katalogga o'tish") => h`<div class="empty"><div class="em">${em}</div><h3>${t}</h3><p>${d}</p><a class="btn" href="${link}">${lt}</a></div>`;
 
 // ───────── Listing engine (catalog, category, search, store) ─────────
-interface Q { catIds?: number[]; q?: string; brand?: string; min?: number; max?: number; rating?: number; sort?: string; page?: number; storeId?: number; }
+interface Q { catIds?: number[]; q?: string; brand?: string; min?: number; max?: number; rating?: number; stock?: boolean; sort?: string; page?: number; storeId?: number; }
 async function list(db: D1Database, f: Q) {
   const w: string[] = []; const a: unknown[] = [];
   if (f.catIds?.length) { w.push(`p.category_id IN (${f.catIds.map(() => "?").join(",")})`); a.push(...f.catIds); }
@@ -29,6 +29,7 @@ async function list(db: D1Database, f: Q) {
   if (f.min) { w.push("p.price>=?"); a.push(f.min); }
   if (f.max) { w.push("p.price<=?"); a.push(f.max); }
   if (f.rating) { w.push("p.rating_avg>=? AND p.rating_count>0"); a.push(f.rating); }
+  if (f.stock) w.push("p.stock>0");
   if (f.q) for (const t of norm(f.q).split(" ").filter(Boolean).slice(0, 6)) { const ex = expand(t); w.push("(" + ex.map(() => "p.search_text LIKE ?").join(" OR ") + " OR p.category_id IN (SELECT id FROM categories WHERE replace(lower(name_uz),'''','') LIKE ? OR parent_id IN (SELECT id FROM categories WHERE replace(lower(name_uz),'''','') LIKE ?)))"); const cl = `%${t.replace(/[%_]/g, "")}%`; a.push(...ex.map((x) => `%${x.replace(/[%_]/g, "")}%`), cl, cl); }
   const where = w.length ? " AND " + w.join(" AND ") : "";
   const order = { price_asc: "p.price ASC", price_desc: "p.price DESC", new: "p.created_at DESC,p.id DESC", rating: "p.rating_avg DESC,p.rating_count DESC", popular: "p.sold_count DESC,p.rating_count DESC" }[f.sort ?? ""] ?? "p.sold_count DESC,p.id DESC";
@@ -43,18 +44,19 @@ async function list(db: D1Database, f: Q) {
 }
 function filtersUI(url: URL, brands: string[], base: string, withQ = false, total = 0) {
   const p = url.searchParams; const sel = (k: string, v: string) => (p.get(k) === v ? "selected" : "");
-  const keep = (skip: string[]) => ["q", "brand", "min", "max", "rating", "sort"].filter((k) => !skip.includes(k) && p.get(k)).map((k) => h`<input type="hidden" name="${k}" value="${p.get(k)}">`);
+  const keep = (skip: string[]) => ["q", "brand", "min", "max", "rating", "stock", "sort"].filter((k) => !skip.includes(k) && p.get(k)).map((k) => h`<input type="hidden" name="${k}" value="${p.get(k)}">`);
   const bar = h`<form class="toolbar" method="get" action="${base}">${keep(["sort"])}<span class="cnt"><b>${total}</b> ta mahsulot</span><select name="sort" aria-label="Saralash" onchange="this.form.submit()"><option value="">Mashhurligi bo'yicha</option><option value="price_asc" ${sel("sort", "price_asc")}>Arzonidan qimmatiga</option><option value="price_desc" ${sel("sort", "price_desc")}>Qimmatidan arzoniga</option><option value="new" ${sel("sort", "new")}>Yangilari</option><option value="rating" ${sel("sort", "rating")}>Reyting bo'yicha</option></select></form>`;
-  const active = ["brand", "min", "max", "rating"].filter((k) => p.get(k)).length;
-  const panel = h`<details class="fp" open><summary>${IC.menu} Filtrlar${active ? h` <span class="tag">${active}</span>` : ""}</summary><form class="fbody" method="get" action="${base}">${keep(["brand", "min", "max", "rating"])}
+  const active = ["brand", "min", "max", "rating", "stock"].filter((k) => p.get(k)).length;
+  const panel = h`<details class="fp" open><summary>${IC.menu} Filtrlar${active ? h` <span class="tag">${active}</span>` : ""}</summary><form class="fbody" method="get" action="${base}">${keep(["brand", "min", "max", "rating", "stock"])}
    <div class="f"><label>Narx, so'm</label><div class="row"><input name="min" inputmode="numeric" placeholder="dan" value="${p.get("min") ?? ""}"><input name="max" inputmode="numeric" placeholder="gacha" value="${p.get("max") ?? ""}"></div></div>
    ${brands.length ? h`<div class="f"><label>Brend</label><select name="brand"><option value="">Hammasi</option>${brands.map((b) => h`<option ${p.get("brand") === b ? "selected" : ""}>${b}</option>`)}</select></div>` : ""}
    <div class="f"><label>Reyting</label><select name="rating"><option value="">Istalgan</option><option value="4" ${sel("rating", "4")}>4★ va yuqori</option><option value="3" ${sel("rating", "3")}>3★ va yuqori</option></select></div>
+   <label class="row" style="gap:8px;margin:6px 0"><input type="checkbox" name="stock" value="1" ${p.get("stock") === "1" ? "checked" : ""}> Faqat mavjudlari</label>
    <div class="row"><button class="btn grow">Qo'llash</button><a class="btn ghost" href="${base}${withQ ? "?q=" + encodeURIComponent(p.get("q") ?? "") : ""}">Tozalash</a></div></form></details>`;
   return { bar, panel };
 }
 const pager = (url: URL, page: number, pages: number) => { if (pages <= 1) return ""; const mk = (n: number) => { const u = new URL(url); u.searchParams.set("page", String(n)); return u.pathname + u.search; }; const nums = [...new Set([1, page - 1, page, page + 1, pages])].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b); return h`<nav class="pager" aria-label="Sahifalar">${page > 1 ? h`<a href="${mk(page - 1)}">←</a>` : ""}${nums.map((n) => (n === page ? h`<span class="cur" aria-current="page">${n}</span>` : h`<a href="${mk(n)}">${n}</a>`))}${page < pages ? h`<a href="${mk(page + 1)}">→</a>` : ""}</nav>`; };
-const readF = (url: URL): Q => { const p = url.searchParams; return { brand: p.get("brand") || undefined, min: int(p.get("min")) || undefined, max: int(p.get("max")) || undefined, rating: int(p.get("rating")) || undefined, sort: p.get("sort") || undefined, page: int(p.get("page"), 1) }; };
+const readF = (url: URL): Q => { const p = url.searchParams; return { brand: p.get("brand") || undefined, min: int(p.get("min")) || undefined, max: int(p.get("max")) || undefined, rating: int(p.get("rating")) || undefined, stock: p.get("stock") === "1", sort: p.get("sort") || undefined, page: int(p.get("page"), 1) }; };
 
 // ───────── Home ─────────
 const MEMO = new Map<string, { at: number; v: any }>();
@@ -134,9 +136,11 @@ shop.get("/search/suggest", async (c) => {
 
 // ───────── Product ─────────
 shop.get("/product/:slug", async (c) => {
+  const _ua = c.req.header("user-agent") ?? ""; const _bot = /bot|crawl|spider|slurp/i.test(_ua);
   const db = c.env.DB; const lang = c.get("lang"); const u = c.get("user"); const origin = new URL(c.req.url).origin;
   const p = await db.prepare(`SELECT p.*,s.name store_name,s.slug store_slug,s.description store_desc,sl.verified_at,cat.name_uz cat_name,cat.slug cat_slug FROM products p JOIN stores s ON s.id=p.store_id JOIN sellers sl ON sl.id=s.seller_id JOIN categories cat ON cat.id=p.category_id WHERE p.slug=? AND p.status='active' AND sl.status='approved'`).bind(c.req.param("slug")).first<any>();
   if (!p) return notFound(c);
+  if (!_bot && p.status === "active") { try { c.executionCtx.waitUntil(db.prepare("INSERT INTO product_views(product_id,day,n) VALUES(?,date('now'),1) ON CONFLICT(product_id,day) DO UPDATE SET n=n+1").bind(p.id).run().catch(() => null)); } catch {} }
   const qa = (await db.prepare("SELECT q.question,q.answer,q.created_at,q.user_id,u.name FROM product_questions q JOIN users u ON u.id=q.user_id WHERE q.product_id=? AND (q.answer IS NOT NULL OR q.user_id=?) ORDER BY q.id DESC LIMIT 20").bind(p.id, u?.id ?? 0).all<any>()).results;
   const [imgs, revs, sim, favs] = await Promise.all([
     db.prepare("SELECT url FROM product_images WHERE product_id=? ORDER BY sort").bind(p.id).all<{ url: string }>(),
@@ -354,7 +358,7 @@ shop.get("/returns", async (c) => {
   const rs = (await db.prepare("SELECT r.*,o.number FROM returns r JOIN orders o ON o.id=r.order_id WHERE r.user_id=? ORDER BY r.id DESC").bind(u.id).all<any>()).results;
   const RS: Record<string, string> = { requested: "Ko'rib chiqilmoqda", approved: "Tasdiqlandi", rejected: "Rad etildi", refunded: "Pul qaytarildi" };
   return render(c, { title: "Qaytarish va shikoyatlar", noindex: true, body: h`<h1>Qaytarish va shikoyatlar</h1><div class="card"><h3>Yangi so'rov</h3>${elig.length ? h`<form method="post"><div class="f2"><div class="f"><label>Buyurtma</label><select name="order">${elig.map((o) => h`<option value="${o.id}" ${o.id === pre ? "selected" : ""}>${o.number}</option>`)}</select></div><div class="f"><label>Sabab</label><input name="reason" required minlength="5" maxlength="500"></div></div><button class="btn sm">Yuborish</button></form>` : h`<p class="muted">Qaytarish uchun yetkazilgan buyurtma kerak (14 kun ichida).</p>`}</div>
-   <h2 style="margin-top:24px">So'rovlarim</h2>${rs.length ? h`<div class="tw"><table><tr><th>Buyurtma</th><th>Sabab</th><th>Holat</th><th>Sana</th></tr>${rs.map((x) => h`<tr><td>${x.number}</td><td>${x.reason}</td><td><span class="tag">${RS[x.status] ?? x.status}</span></td><td>${x.created_at.slice(0, 10)}</td></tr>`)}</table></div>` : h`<p class="muted">So'rovlar yo'q.</p>`}` });
+   <h2 style="margin-top:24px">So'rovlarim</h2>${rs.length ? h`<div class="tw"><table><tr><th>Buyurtma</th><th>Sabab</th><th>Holat</th><th>Sana</th></tr>${rs.map((x) => h`<tr><td>${x.number}</td><td>${x.reason}</td><td><span class="tag">${RS[x.status] ?? x.status}</span>${x.seller_note ? h`<div class="sm muted">Sotuvchi izohi: ${x.seller_note}</div>` : ""}</td><td>${x.created_at.slice(0, 10)}</td></tr>`)}</table></div>` : h`<p class="muted">So'rovlar yo'q.</p>`}` });
 });
 shop.post("/returns", async (c) => {
   if (!csrfOk(c)) return c.text("Forbidden", 403); const r = needUser(c); if (r) return r; const u = c.get("user")!; const b = await c.req.parseBody();

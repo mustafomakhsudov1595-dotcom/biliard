@@ -61,6 +61,7 @@ async function digest(db: D1Database) {
 // Old queue rows and logs are pruned so D1 stays small.
 async function prune(db: D1Database) {
   if (new Date().getUTCMinutes() !== 7) return;
+  await db.prepare("DELETE FROM product_views WHERE day<date('now','-120 days')").run().catch(() => null);
   await db.batch([
     db.prepare("DELETE FROM tg_outbox WHERE status!='queued' AND created_at<datetime('now','-14 days')"),
     db.prepare("DELETE FROM ai_logs WHERE at<datetime('now','-60 days')"),

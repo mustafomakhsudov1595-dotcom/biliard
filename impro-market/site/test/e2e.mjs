@@ -225,6 +225,17 @@ console.log("\n[13] Telegram bot + AI assistant");
     const r = await S.req("/seller/import", { method: "POST", form: fd }); ok([302, 303].includes(r.status), "CSV import handled");
     const t = (await S.text("/seller/products")).t; ok(t.includes("CSV Test mahsulot"), "imported product listed (pending/moderation)"); ok(!(await ANON.text("/search?q=CSV+Test")).t.includes("CSV Test mahsulot"), "imported product not public before approval"); }
   { await C.req("/wishlist/toggle", { method: "POST", form: { id: pid } }); await S.req("/seller/inventory", { method: "POST", form: { id: pid, stock: "5", price: "500000" } }); await sched(); await new Promise((r) => setTimeout(r, 800)); const nt = (await C.text("/notifications")).t; ok(/arzonlashdi/i.test(nt), "price drop notification delivered"); }
+  { // views, analytics, bulk price, in-stock filter, return note, backup
+    await ANON.req("/product/" + (await ANON.text("/catalog")).t.match(/\/product\/([a-z0-9-]+)/)[1]);
+    const an = await S.text("/seller/analytics"); ok(an.r.status === 200 && /Savdo tahlili/.test(an.t), "seller analytics page renders");
+    const inv = await S.req("/seller/bulk-price", { method: "POST", form: { pct: "-10", ids: String(pid) } }); ok([302, 303].includes(inv.status), "bulk price handled");
+    ok(!(await S.req("/seller/bulk-price", { method: "POST", form: { pct: "-90", ids: String(pid) } })).headers.get("location")?.includes("ok"), "bulk price rejects -90%");
+    await sched(); await new Promise((r) => setTimeout(r, 500));
+    ok((await ANON.req("/seller/analytics")).status !== 200, "analytics requires seller login");
+    ok((await ANON.text("/catalog?stock=1")).r.status === 200, "in-stock filter works");
+    const bk = await A.req("/admin/backup", { method: "POST", form: {} }); const bj = bk.status === 200 ? JSON.parse(await bk.text()) : null; ok(bj && Array.isArray(bj.products) && !JSON.stringify(bj).includes("password_hash"), "admin backup JSON without secrets");
+    ok((await S.req("/admin/backup", { method: "POST", form: {} })).status !== 200, "backup forbidden to non-admin");
+  }
   // blocked chat handling, inline mode, settings
   { await hook(msg(666, "/start")); await C.req("/x"); ok(true, "chat 666 registered (will 403 on send)"); }
   await reset(); await hook({ update_id: 1, inline_query: { id: "iq1", from: { id: 5001 }, query: "samsung" } }); { const l = await tglog(); const a = l.find((x) => x.method === "answerInlineQuery"); ok(!!a && a.p.results.length >= 1, "inline query returns products"); }

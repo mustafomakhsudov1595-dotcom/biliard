@@ -13,7 +13,7 @@ const NAV: [string, string, string][] = [
   ["orders", "Buyurtmalar", "orders:view"], ["shipments", "Yetkazib berish", "shipments"], ["payments", "To'lovlar", "payments"], ["refunds", "Qaytarishlar", "refunds"], ["finance", "Moliya va payout", "finance"], ["commissions", "Komissiyalar", "commissions"],
   ["promotions", "Promokodlar", "promotions"], ["banners", "Bannerlar", "banners"], ["reviews", "Sharhlar", "reviews"], ["support", "Shikoyat va yordam", "support"], ["cms", "Sayt kontenti", "cms"], ["analytics", "Hisobotlar", "analytics"],
   ["telegram", "Telegram bot", "telegram"], ["ai", "AI yordamchi", "ai"],
-  ["staff", "Administratorlar", "staff"], ["roles", "Rollar", "staff"], ["audit-logs", "Audit loglari", "audit"], ["settings", "Sozlamalar", "settings"],
+  ["staff", "Administratorlar", "staff"], ["roles", "Rollar", "staff"], ["audit-logs", "Audit loglari", "audit"], ["settings", "Sozlamalar", "settings"], ["backup", "Zaxira nusxa", "settings"],
 ];
 const role = (c: C) => c.get("user")?.admin_role ?? null;
 const ok = (c: C, perm: string) => perm === "*any" || can(role(c), perm);
@@ -129,7 +129,7 @@ GET("/admin/payments", "payments", async (c) => {
 });
 GET("/admin/refunds", "refunds", async (c) => {
   const rs = (await c.env.DB.prepare("SELECT r.*,o.number,o.total,o.payment_status,o.payment_method,u.name FROM returns r JOIN orders o ON o.id=r.order_id JOIN users u ON u.id=r.user_id ORDER BY (r.status='requested') DESC,r.id DESC LIMIT 100").all<any>()).results; const rf = (await c.env.DB.prepare("SELECT f.*,o.number FROM refunds f JOIN orders o ON o.id=f.order_id ORDER BY f.id DESC LIMIT 50").all<any>()).results; const can2 = ok(c, "refunds");
-  return page(c, "refunds", "Qaytarish va refund", h`${rs.length ? tbl(["Buyurtma", "Xaridor", "Sabab", "Holat", "Amal"], rs.map((r) => h`<tr><td>${r.number}<div class="sm muted">${som(r.total)}</div></td><td>${r.name}</td><td>${r.reason}</td><td><span class="tag">${r.status}</span></td><td>${r.status === "requested" && can2 ? h`<form method="post" action="/admin/refunds/${r.id}/approve" class="row" style="flex-wrap:wrap"><input name="amount" inputmode="numeric" value="${r.total}" style="width:130px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;height:36px"><button class="btn sm">Tasdiqlash</button></form>${act(`/admin/refunds/${r.id}/reject`, "Rad etish")}` : ""}</td></tr>`)) : none("Qaytarish so'rovlari yo'q")}
+  return page(c, "refunds", "Qaytarish va refund", h`${rs.length ? tbl(["Buyurtma", "Xaridor", "Sabab", "Holat", "Amal"], rs.map((r) => h`<tr><td>${r.number}<div class="sm muted">${som(r.total)}</div></td><td>${r.name}</td><td>${r.reason}${r.seller_note ? h`<div class="sm muted">Sotuvchi: ${r.seller_note}</div>` : ""}</td><td><span class="tag">${r.status}</span></td><td>${r.status === "requested" && can2 ? h`<form method="post" action="/admin/refunds/${r.id}/approve" class="row" style="flex-wrap:wrap"><input name="amount" inputmode="numeric" value="${r.total}" style="width:130px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;height:36px"><button class="btn sm">Tasdiqlash</button></form>${act(`/admin/refunds/${r.id}/reject`, "Rad etish")}` : ""}</td></tr>`)) : none("Qaytarish so'rovlari yo'q")}
   <h3 style="margin-top:20px">Tasdiqlangan refundlar</h3>${rf.length ? tbl(["Buyurtma", "Summa", "Holat", "Izoh", "Sana"], rf.map((f) => h`<tr><td>${f.number}</td><td>${som(f.amount)}</td><td>${f.status}</td><td>${f.note ?? ""}</td><td>${f.created_at.slice(0, 16)}</td></tr>`)) : h`<p class="muted">Yo'q.</p>`}<p class="sm muted">Refund tasdiqlansa, sotuvchi hisobidan mos summa ayiriladi. Onlayn to'lov bo'lsa pulni provayder kabineti orqali qaytarish kerak; bu yerda faqat qaror va hisob-kitob yuritiladi.</p>`);
 });
 POST("/admin/refunds/:id/approve", "refunds", async (c) => {
@@ -211,6 +211,21 @@ GET("/admin/analytics", "analytics", async (c) => {
   const db = c.env.DB; const top = (await db.prepare("SELECT q,COUNT(*) n,MAX(results) r FROM search_log GROUP BY q ORDER BY n DESC LIMIT 10").all<any>()).results; const zero = (await db.prepare("SELECT q,COUNT(*) n FROM search_log WHERE results=0 GROUP BY q ORDER BY n DESC LIMIT 10").all<any>()).results;
   const cat = (await db.prepare("SELECT c.name_uz n,SUM(oi.unit_price*oi.qty) s,SUM(oi.qty) q FROM order_items oi JOIN products p ON p.id=oi.product_id JOIN categories c ON c.id=p.category_id JOIN order_parts op ON op.id=oi.part_id WHERE op.status NOT IN('cancelled','pending_payment') GROUP BY c.id ORDER BY s DESC LIMIT 10").all<any>()).results; const nu = (await db.prepare("SELECT COUNT(*) n FROM users WHERE role='customer' AND created_at>=date('now','-14 day') AND is_demo=0").first<{ n: number }>())!.n;
   return page(c, "analytics", "Hisobotlar", h`<div class="kpi"><div class="card"><span class="muted sm">Yangi xaridorlar (14 kun)</span><b>${nu}</b></div></div><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr));margin-top:16px;gap:16px"><div class="card"><h3>Eng ko'p qidirilganlar</h3>${top.length ? top.map((x) => h`<div class="row sm"><span class="grow">${x.q}</span><b>${x.n}</b></div>`) : h`<p class="muted">Ma'lumot yo'q</p>`}</div><div class="card"><h3>Natijasiz qidiruvlar</h3>${zero.length ? zero.map((x) => h`<div class="row sm"><span class="grow">${x.q}</span><b>${x.n}</b></div>`) : h`<p class="muted">Yo'q</p>`}</div><div class="card"><h3>Kategoriya bo'yicha savdo</h3>${cat.length ? cat.map((x) => h`<div class="row sm"><span class="grow">${x.n}</span><b>${som(x.s)}</b></div>`) : h`<p class="muted">Savdo yo'q</p>`}</div></div>`);
+});
+
+// ───────── Backup (JSON export; no secrets, no password hashes/sessions) ─────────
+const BK_TABLES: Record<string, string> = {
+  users: "SELECT id,phone,email,name,role,admin_role,status,lang,created_at FROM users", categories: "SELECT * FROM categories", sellers: "SELECT * FROM sellers", stores: "SELECT * FROM stores",
+  products: "SELECT * FROM products", orders: "SELECT * FROM orders", order_parts: "SELECT * FROM order_parts", order_items: "SELECT * FROM order_items", order_events: "SELECT * FROM order_events",
+  payments: "SELECT * FROM payments", returns: "SELECT * FROM returns", refunds: "SELECT * FROM refunds", reviews: "SELECT * FROM reviews", ledger: "SELECT * FROM ledger", payouts: "SELECT * FROM payouts",
+  coupons: "SELECT * FROM coupons", banners: "SELECT * FROM banners", delivery_zones: "SELECT * FROM delivery_zones", product_questions: "SELECT * FROM product_questions", audit_logs: "SELECT * FROM audit_logs",
+};
+GET("/admin/backup", "settings", (c) => page(c, "backup", "Zaxira nusxa", h`<p class="muted sm">Asosiy jadvallarni JSON fayl sifatida yuklab oladi. Parol xeshlari, sessiyalar va maxfiy kalitlar kiritilmaydi. Bu yuklab olingan nusxa, avtomatik zaxira emas: uni vaqti-vaqti bilan o'zingiz saqlab boring. Cloudflare D1 ning o'z "Time Travel" tiklash imkoniyati ham mavjud.</p><form method="post" action="/admin/backup"><button class="btn">JSON yuklab olish</button></form>`));
+POST("/admin/backup", "settings", async (c) => {
+  const out: Record<string, unknown> = { exported_at: new Date().toISOString(), note: "IMPRO MARKET backup (secrets excluded)" };
+  for (const [k, q] of Object.entries(BK_TABLES)) out[k] = (await c.env.DB.prepare(q).all()).results;
+  await audit(c.env.DB, uid(c), "backup.export", "system", null);
+  return new Response(JSON.stringify(out), { headers: { "content-type": "application/json; charset=utf-8", "content-disposition": `attachment; filename="impro-backup-${new Date().toISOString().slice(0, 10)}.json"`, "cache-control": "no-store" } });
 });
 
 // ───────── Staff / roles / audit ─────────
