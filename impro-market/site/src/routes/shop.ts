@@ -255,7 +255,7 @@ shop.post("/cart/update", async (c) => {
 shop.post("/cart/remove", async (c) => { if (!csrfOk(c)) return c.text("Forbidden", 403); await c.env.DB.prepare("DELETE FROM cart_items WHERE cart=? AND product_id=?").bind(c.get("cart"), int((await c.req.parseBody()).id)).run(); return go(c, "/cart", "ok", "Mahsulot olib tashlandi"); });
 shop.get("/cart", async (c) => {
   const q = await quote(c.env.DB, c.get("cart"), getCookie(c, "region") ?? null, null);
-  if (!q.lines.length) return render(c, { title: "Savat", noindex: true, active: "cart", body: h`<h1>Savat</h1>${emptyBox("🛒", "Savat bo'sh", "Katalogdan mahsulot tanlang.")}` });
+  if (!q.lines.length) { const pop = (await c.env.DB.prepare(`${PRODUCT_SQL} AND p.stock>0 ORDER BY p.sold_count DESC,p.id DESC LIMIT 5`).all()).results; const favs = await favSet(c); return render(c, { title: "Savat", noindex: true, active: "cart", body: h`<h1>Savat</h1>${emptyBox("🛒", "Savat bo'sh", "Katalogdan mahsulot tanlang.")}${pop.length ? h`<section class="sec"><div class="sec-h"><h2>Siz uchun tanlov</h2><a href="/catalog">Hammasi →</a></div>${rail(pop, favs, c.get("lang"))}</section>` : ""}` }); }
   const freeOver = Number(await setting(c.env.DB, "delivery_free_over", "0")); const left = freeOver - q.subtotal; const pct = freeOver > 0 ? Math.min(100, Math.round((q.subtotal / freeOver) * 100)) : 0;
   const n = q.lines.reduce((a, l) => a + l.qty, 0);
   return render(c, { title: "Savat", noindex: true, active: "cart", body: h`<div class="ph"><h1>Savat</h1><span class="tag">${n} ta mahsulot</span></div><div class="layout cartl"><section class="col">${q.errors.map((m) => h`<div class="alert err">${m}</div>`)}
