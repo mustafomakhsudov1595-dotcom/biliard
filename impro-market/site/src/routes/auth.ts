@@ -12,7 +12,7 @@ ${err ? h`<div class="alert err" role="alert">${err}</div>` : ""}
  <div class="f"><label for="p">Telefon raqam</label><input id="p" name="phone" inputmode="tel" placeholder="+998 90 123 45 67" value="${v.phone ?? ""}" required autocomplete="tel"><span class="hint">O'zbekiston raqami: +998 XX XXX XX XX</span></div>
  <div class="f"><label for="pw">Parol</label><input id="pw" name="password" type="password" required minlength="8" autocomplete="${kind === "login" ? "current-password" : "new-password"}">${kind === "register" ? h`<span class="hint">Kamida 8 belgi, harf va raqam</span>` : ""}</div>
  <button class="btn block">${kind === "login" ? "Kirish" : "Ro'yxatdan o'tish"}</button></form>
- <p class="sm muted center" style="margin-top:16px">${kind === "login" ? h`Akkaunt yo'qmi? <a style="color:var(--v);font-weight:700" href="/register?next=${next}">Ro'yxatdan o'tish</a>` : h`Akkaunt bormi? <a style="color:var(--v);font-weight:700" href="/login?next=${next}">Kirish</a>`}</p>
+ ${area.startsWith("Admin") ? "" : h`<p class="sm muted center" style="margin-top:16px">${kind === "login" ? h`Akkaunt yo'qmi? <a style="color:var(--v);font-weight:700" href="/register?next=${next}">Ro'yxatdan o'tish</a>` : h`Akkaunt bormi? <a style="color:var(--v);font-weight:700" href="/login?next=${next}">Kirish</a>`}</p>`}
 </div></div>`;
 
 authRoutes.get("/login", async (c) => c.get("user") ? go(c, "/account") : render(c, { title: "Kirish", noindex: true, active: "account", body: form("login", safeNext(c.req.query("next"))) }));

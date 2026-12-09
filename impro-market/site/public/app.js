@@ -36,7 +36,7 @@ const q=$("#q"),sug=$("#sug");if(q&&sug){let tm,idx=-1;const esc=s=>String(s).re
  q.addEventListener("focus",()=>{const v=q.value.trim();show(v.length>=2?v:"")});
  q.addEventListener("keydown",e=>{const it=$$("a",sug);if(!it.length)return;if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();idx=(idx+(e.key==="ArrowDown"?1:-1)+it.length)%it.length;it.forEach((x,i)=>x.classList.toggle("act",i===idx))}else if(e.key==="Enter"&&idx>=0){e.preventDefault();location.href=it[idx].href}else if(e.key==="Escape")hide()});
  document.addEventListener("click",e=>{if(!e.target.closest(".search"))hide()})}
-$$(".tw table").forEach(t=>{const hd=[...t.querySelectorAll("tr")].find(r=>r.querySelector("th"));if(!hd)return;const L=[...hd.children].map(x=>x.textContent.trim());t.querySelectorAll("tr").forEach(r=>{if(r===hd)return;[...r.children].forEach((c,i)=>{if(c.tagName==="TD"&&L[i])c.setAttribute("data-label",L[i])})})});
+$$(".tw table").forEach(t=>{const hd=[...t.querySelectorAll("tr")].find(r=>r.querySelector("th"));if(!hd)return;const L=[...hd.children].filter(x=>/^T[DH]$/.test(x.tagName)).map(x=>x.textContent.trim());t.querySelectorAll("tr").forEach(r=>{if(r===hd)return;[...r.children].filter(x=>/^T[DH]$/.test(x.tagName)).forEach((c,i)=>{if(c.tagName==="TD"&&L[i])c.setAttribute("data-label",L[i])})})});
 {const bb=$(".buybar"),mb=$(".buy [data-add]");if(bb&&mb&&"IntersectionObserver"in window){new IntersectionObserver(e=>{const r=e[0];bb.classList.toggle("on",!r.isIntersecting&&r.boundingClientRect.top<0)}).observe(mb)}else if(bb)bb.classList.add("on")}
 $$("details.pnav").forEach(d=>{if(innerWidth>=960)d.open=true});
 const fp=$("details.fp");if(fp){const mob=()=>matchMedia("(max-width:959px)").matches;if(mob())fp.removeAttribute("open");const sync=()=>document.documentElement.classList.toggle("lbo",fp.open&&mob());fp.addEventListener("toggle",sync);fp.addEventListener("click",e=>{if(e.target===fp&&mob())fp.removeAttribute("open");if(e.target.closest(".fcl"))fp.removeAttribute("open")});document.addEventListener("keydown",e=>{if(e.key==="Escape"&&fp.open&&mob())fp.removeAttribute("open")});addEventListener("pageshow",()=>document.documentElement.classList.remove("lbo"))};$$("form.fbody").forEach(f=>f.addEventListener("submit",()=>{[...f.elements].forEach(el=>{if((el.tagName==="INPUT"||el.tagName==="SELECT")&&el.type!=="checkbox"&&el.type!=="hidden"&&!el.value)el.disabled=true})}))
@@ -101,4 +101,11 @@ $$("input[type=file][data-img]").forEach(inp=>{const prev=inp.parentElement.quer
   try{W.ready();W.expand();if(W.setHeaderColor)W.setHeaderColor("#ffffff");if(W.setBackgroundColor)W.setBackgroundColor("#F5F5FA");if(W.setBottomBarColor)W.setBottomBarColor("#ffffff")}catch{}
   try{const B=W.BackButton;if(B){const home=location.pathname==="/";const h=()=>history.back();if(!home){B.show();B.onClick(h)}else B.hide()}}catch{}};
  document.head.appendChild(s)})();
+
+// phones: shorter search placeholder (never clipped mid-word) + dates never break at the hyphen
+(()=>{if(innerWidth<480&&document.documentElement.lang==="uz")$$(".search input[name=q]").forEach(i=>{i.placeholder="Mahsulot qidiring"});
+ const re=/\b\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2}(?::\d{2})?)?\b/;const main=$("main");if(!main)return;
+ const w=document.createTreeWalker(main,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentElement&&!n.parentElement.closest("script,style,textarea,input,select,pre,code,.nw")&&re.test(n.nodeValue)?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_REJECT});
+ const list=[];let n;while(n=w.nextNode())list.push(n);
+ list.forEach(t=>{const m=re.exec(t.nodeValue);if(!m)return;const after=t.splitText(m.index);after.splitText(m[0].length);const s=document.createElement("span");s.className="nw";s.textContent=after.nodeValue;after.replaceWith(s)})})();
 })();
