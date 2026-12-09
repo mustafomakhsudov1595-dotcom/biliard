@@ -397,3 +397,9 @@ main{position:relative;isolation:isolate}
 .trk.bad li::before,.trk.bad li.done::before{background:var(--line)}.trk.bad .dot{background:#fff;border-color:var(--line);color:var(--muted)}
 .mini{display:flex;gap:3px;margin-top:6px}.mini i{width:18px;height:4px;border-radius:3px;background:var(--line)}.mini i.on{background:var(--v)}
 @media(min-width:640px){.trk b{font-size:14px}.trk small{font-size:12px}.trk .dot{width:52px;height:52px}.trk li::before{top:24px}}
+/* v8 — audit fixes: hero text contrast, aligned card footers, seller header wrap */
+.hero .b::after{display:block;content:"";position:absolute;inset:0;z-index:1;border-radius:inherit;pointer-events:none;background:linear-gradient(90deg,rgba(23,25,35,.8) 0,rgba(23,25,35,.5) 50%,rgba(23,25,35,.08) 100%)}
+.hero .bt{position:relative;z-index:2}.hero .b .eyebrow,.hero .b small{opacity:1;color:#fff}
+.pc .bd{display:flex;flex-direction:column;flex:1}.pc .bd .foot{margin-top:auto}
+.panel section>.row:first-child,.panel section>h1+.row{flex-wrap:wrap}
+@media(max-width:600px){.panel section{min-width:0;overflow-x:hidden}.panel section h1{font-size:24px}.tw td,.tw th{white-space:normal}.tw table{min-width:0}.panel section .btn{white-space:nowrap}}

@@ -256,7 +256,7 @@ shop.get("/checkout", async (c) => {
   const region = url.searchParams.get("region") || sel?.region || getCookie(c, "region") || "Toshkent shahri";
   const coupon = url.searchParams.get("coupon") ?? "";
   const q = await quote(db, c.get("cart"), region, coupon || null); const zones = (await db.prepare("SELECT region FROM delivery_zones ORDER BY region").all<{ region: string }>()).results;
-  if (!q.lines.length) return go(c, "/cart", "info", "Savat bo'sh");
+  if (!q.lines.length) return go(c, "/cart");
   const pm = PAYMENTS(c.env); const key = crypto.randomUUID();
   return render(c, { title: "Buyurtmani rasmiylashtirish", noindex: true, body: h`<h1>Buyurtmani rasmiylashtirish</h1>${q.errors.map((m) => h`<div class="alert err">${m} — <a href="/cart" style="font-weight:700">savatga qaytish</a></div>`)}
   <form method="post" action="/checkout" class="layout" style="grid-template-columns:1fr 360px"><input type="hidden" name="key" value="${key}"><section class="col">
