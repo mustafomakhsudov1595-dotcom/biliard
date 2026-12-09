@@ -33,6 +33,7 @@ const q=$("#q"),sug=$("#sug");if(q&&sug){let tm,idx=-1;const esc=s=>String(s).re
  q.addEventListener("focus",()=>{const v=q.value.trim();show(v.length>=2?v:"")});
  q.addEventListener("keydown",e=>{const it=$$("a",sug);if(!it.length)return;if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();idx=(idx+(e.key==="ArrowDown"?1:-1)+it.length)%it.length;it.forEach((x,i)=>x.classList.toggle("act",i===idx))}else if(e.key==="Enter"&&idx>=0){e.preventDefault();location.href=it[idx].href}else if(e.key==="Escape")hide()});
  document.addEventListener("click",e=>{if(!e.target.closest(".search"))hide()})}
+$$("details.pnav").forEach(d=>{if(innerWidth>=960)d.open=true});
 const fp=$("details.fp");if(fp&&innerWidth<960)fp.removeAttribute("open");
 // region -> district helper & live checkout quote
 $$("[data-region]").forEach(s=>s.addEventListener("change",()=>{const u=new URL(location.href);u.searchParams.set("region",s.value);location.href=u}));

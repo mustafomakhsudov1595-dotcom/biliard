@@ -7,7 +7,7 @@ import { audit } from "../lib/shop";
 
 export const aiRoutes = newApp();
 
-const accNavLite = h`<nav class="side" aria-label="Kabinet">${[["/account", "Profil"], ["/orders", "Buyurtmalar"], ["/wishlist", "Sevimlilar"], ["/account/addresses", "Manzillar"], ["/notifications", "Bildirishnomalar"], ["/account/telegram", "Telegram"], ["/returns", "Qaytarish"], ["/support", "Yordam"], ["/account/settings", "Xavfsizlik"]].map(([hr, t]) => h`<a href="${hr}" class="${hr === "/account/telegram" ? "on" : ""}">${t}</a>`)}</nav>`;
+const accNavLite = h`<a class="back" href="/account"><span aria-hidden="true">‹</span> Profil</a>`;
 
 // ───────── Telegram linking ─────────
 aiRoutes.get("/account/telegram", async (c) => {

@@ -18,7 +18,8 @@ const NAV: [string, string, string][] = [
 const role = (c: C) => c.get("user")?.admin_role ?? null;
 const ok = (c: C, perm: string) => perm === "*any" || can(role(c), perm);
 function shell(c: C, active: string, body: unknown) {
-  return h`<div class="panel"><nav class="side" aria-label="Admin">${NAV.filter(([, , p]) => ok(c, p)).map(([k, t]) => h`<a href="/admin/${k}" class="${k === active ? "on" : ""}">${t}</a>`)}</nav><section>${body}</section></div>`;
+  const items = NAV.filter(([, , p]) => ok(c, p));
+  return h`<div class="panel"><details class="pnav"><summary><span class="pn-ic" aria-hidden="true">☰</span><b>${(items.find(([k]) => k === active) ?? ["", "Menyu"])[1]}</b><span class="pn-h">Bo'limlar</span></summary><nav class="side" aria-label="Admin">${items.map(([k, t]) => h`<a href="/admin/${k}" class="${k === active ? "on" : ""}">${t}</a>`)}</nav></details><section>${body}</section></div>`;
 }
 const page = (c: C, active: string, title: string, body: unknown) => render(c, { title: "Admin — " + title, noindex: true, body: shell(c, active, h`<h1 style="margin-top:0">${title}</h1>${body}`) });
 const tbl = (head: string[], rows: unknown[]) => h`<div class="tw"><table class="wide"><tr>${head.map((x) => h`<th>${x}</th>`)}</tr>${rows}</table></div>`;

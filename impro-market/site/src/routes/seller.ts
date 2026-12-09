@@ -5,7 +5,7 @@ import { saveMedia } from "./misc";
 export const seller = newApp();
 
 const NAV: [string, string][] = [["dashboard", "Boshqaruv"], ["products", "Mahsulotlar"], ["inventory", "Ombor"], ["orders", "Buyurtmalar"], ["analytics", "Tahlil"], ["returns", "Qaytarishlar"], ["questions", "Savollar"], ["reviews", "Sharhlar"], ["promotions", "Promokodlar"], ["finance", "Moliya"], ["payouts", "To'lovlar"], ["store", "Do'kon"]];
-const shell = (active: string, body: any) => h`<div class="panel"><nav class="side" aria-label="Seller Center">${NAV.map(([k, t]) => h`<a href="/seller/${k}" class="${k === active ? "on" : ""}">${t}</a>`)}<a href="/support">Yordam</a><a href="/account/settings">Sozlamalar</a></nav><section>${body}</section></div>`;
+const shell = (active: string, body: any) => h`<div class="panel"><details class="pnav"><summary><span class="pn-ic" aria-hidden="true">☰</span><b>${(NAV.find(([k]) => k === active) ?? ["", "Menyu"])[1]}</b><span class="pn-h">Bo'limlar</span></summary><nav class="side" aria-label="Seller Center">${NAV.map(([k, t]) => h`<a href="/seller/${k}" class="${k === active ? "on" : ""}">${t}</a>`)}<a href="/support">Yordam</a><a href="/account/settings">Sozlamalar</a></nav></details><section>${body}</section></div>`;
 type S = NonNullable<Awaited<ReturnType<typeof loadSeller>>>;
 async function guard(c: C): Promise<{ s: S } | Response> {
   const r = needUser(c); if (r) return go(c, "/seller/login");
