@@ -33,7 +33,7 @@ export function productCard(p: any, favs: Set<number>, lang = "uz") {
       ${p.rating_count ? h`<div class="rt">${stars(p.rating_avg)}<span>${p.rating_avg.toFixed(1)} (${p.rating_count})</span></div>` : ""}
       ${p.stock > 0 && p.stock <= 5 ? h`<span class="lowst">Oxirgi ${p.stock} dona</span>` : ""}
       <div class="foot"><div class="pr"><span class="price">${som(p.price)}</span>${disc ? h`<span class="old">${som(p.old_price)}</span>` : ""}</div>
-      ${p.stock > 0 ? h`<button class="add" data-add="${p.id}" type="button" aria-label="${tr(lang, "add")}">${IC.cart}<span>${tr(lang, "add")}</span></button>` : h`<span class="out">Tugagan</span>`}</div>
+      ${p.stock > 0 ? h`<button class="add" data-add="${p.id}" type="button" aria-label="${tr(lang, "add")}">${IC.cart}<span>${tr(lang, "add")}</span></button><div class="stp" data-stp="${p.id}" data-max="${Math.min(p.stock, 99)}" hidden><button type="button" data-cs="-1" aria-label="Kamaytirish">−</button><b aria-live="polite">1</b><button type="button" data-cs="1" aria-label="Ko'paytirish">+</button></div>` : h`<span class="out">Tugagan</span>`}</div>
     </div></article>`;
 }
 
@@ -42,11 +42,11 @@ function workLayout(x: Ctx, p: Page): string {
   const logo = raw(LOGO.s.replace(/#171923/g, "#ffffff"));
   return "<!doctype html>" + h`<html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow">
 <title>${p.title.includes("IMPRO") ? p.title : p.title + " — IMPRO MARKET"}</title><meta name="theme-color" content="#171923"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/logo.png">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript><link rel="stylesheet" href="/app.css?v=16"></head>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript><link rel="stylesheet" href="/app.css?v=18"></head>
 <body class="work"><header class="wtop"><div class="wi"><a href="${admin ? "/admin/dashboard" : "/seller/dashboard"}" class="wlogo" aria-label="IMPRO MARKET">${logo}</a><span class="wbadge">${label}</span><span class="grow"></span>
 ${u && (u.role === "admin" || u.role === "seller") ? h`<a class="wl" href="/" target="_blank" rel="noopener">Saytni ko'rish ↗</a><span class="wu">${e((u.name || "Foydalanuvchi").split(" ")[0])}${u.admin_role ? h` · ${ROLE_LABELS[u.admin_role] ?? u.admin_role}` : ""}</span><form method="post" action="/logout" style="margin:0"><button class="wout">Chiqish</button></form>` : h`<a class="wl" href="/">← Saytga qaytish</a>`}</div></header>
 <main class="wmain" id="main">${x.flash ? h`<div class="alert ${x.flash.t}" role="status">${x.flash.m}</div>` : ""}${p.body}</main>
-<div class="toast" id="toast" role="status" aria-live="polite"></div><script src="/app.js?v=10" defer></script></body></html>`.s;
+<div class="toast" id="toast" role="status" aria-live="polite"></div><script src="/app.js?v=11" defer></script></body></html>`.s;
 }
 export function layout(x: Ctx, p: Page): string {
   if (/^\/(admin|seller)(\/|$)/.test(x.path)) return workLayout(x, p);
@@ -63,7 +63,7 @@ export function layout(x: Ctx, p: Page): string {
 <meta property="og:title" content="${p.title}"><meta property="og:description" content="${desc}"><meta property="og:type" content="website"><meta property="og:site_name" content="IMPRO MARKET"><meta property="og:url" content="${canon}"><meta property="og:image" content="${p.image ? (p.image.startsWith("http") ? p.image : x.origin + p.image) : x.origin + "/logo.png"}">
 <meta name="theme-color" content="${dv === "2" || dv === "3" || dv === "4" || dv === "6" || dv === "7" ? "#ffffff" : dv === "5" ? "#0e0f17" : "#14151f"}"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
-<link rel="stylesheet" href="/app.css?v=16">${dv ? raw(`<link rel="stylesheet" href="/themes.css?v=8">${FONTS[dv] ? `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=${FONTS[dv]}&display=swap">` : ""}`) : ""}${(p.ld ?? []).map((j) => raw(`<script type="application/ld+json">${JSON.stringify(j).replace(/</g, "\\u003c")}</script>`))}</head><body>
+<link rel="stylesheet" href="/app.css?v=18">${dv ? raw(`<link rel="stylesheet" href="/themes.css?v=10">${FONTS[dv] ? `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=${FONTS[dv]}&display=swap">` : ""}`) : ""}${(p.ld ?? []).map((j) => raw(`<script type="application/ld+json">${JSON.stringify(j).replace(/</g, "\\u003c")}</script>`))}</head><body>
 <div class="announce">${T("announce")} · <b>${T("tagline")}</b></div>
 <header class="top"><div class="wrap"><div class="hd">
  <a href="/" class="logo" aria-label="IMPRO MARKET">${LOGO_W}</a>
@@ -87,5 +87,5 @@ ${x.demo ? h`<div class="demo">DEMO: bu saytdagi do'konlar va mahsulotlar sinov 
  <div><h4>Huquqiy</h4><a href="/legal/offer">Ommaviy oferta</a><a href="/legal/privacy">Maxfiylik siyosati</a><a href="/legal/returns">Qaytarish siyosati</a><a href="/credits">Rasm mualliflari</a></div></div>
  <p class="sm" style="margin-top:24px">© ${new Date().getFullYear()} IMPRO MARKET · O'zbekiston</p></div></footer>
 <nav class="bnav" aria-label="Mobil">${nav("/", T("home"), IC.home, "home")}${nav("/catalog", T("catalog"), IC.grid, "catalog")}${nav("/cart", T("cart"), IC.cart, "cart", x.cartCount)}${nav("/wishlist", T("fav"), IC.heart, "fav")}${nav(u ? "/account" : "/login", u ? T("profile") : T("login"), IC.user, "account")}</nav>
-${p.buybar ?? ""}${pv ? raw('<nav class="dsw" aria-label="Dizayn variantlari"><b>Dizayn</b>' + [1,2,3,4,5,6,7].map((n) => `<a href="/?d=${n}" class="${(pv ?? "1") === String(n) ? "on" : ""}" data-d="${n}">${n}</a>`).join("") + '<a href="/?d=0" class="x" title="Yopish">✕</a></nav>') : ""}<div class="toast" id="toast" role="status" aria-live="polite"></div><script src="/app.js?v=10" defer></script></body></html>`.s;
+${p.buybar ?? ""}${pv ? raw('<nav class="dsw" aria-label="Dizayn variantlari"><b>Dizayn</b>' + [1,2,3,4,5,6,7].map((n) => `<a href="/?d=${n}" class="${(pv ?? "1") === String(n) ? "on" : ""}" data-d="${n}">${n}</a>`).join("") + '<a href="/?d=0" class="x" title="Yopish">✕</a></nav>') : ""}<div class="toast" id="toast" role="status" aria-live="polite"></div><script src="/app.js?v=11" defer></script></body></html>`.s;
 }

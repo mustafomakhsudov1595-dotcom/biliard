@@ -236,6 +236,13 @@ console.log("\n[13] Telegram bot + AI assistant");
     const bk = await A.req("/admin/backup", { method: "POST", form: {} }); const bj = bk.status === 200 ? JSON.parse(await bk.text()) : null; ok(bj && Array.isArray(bj.products) && !JSON.stringify(bj).includes("password_hash"), "admin backup JSON without secrets");
     ok((await S.req("/admin/backup", { method: "POST", form: {} })).status !== 200, "backup forbidden to non-admin");
   }
+  { // card stepper endpoints
+    const a1 = await C.req("/cart/add", { method: "POST", form: { id: pid, qty: "1" }, headers: { "x-requested-with": "fetch" } }); const j1 = JSON.parse(await a1.text()); ok(j1.ok && j1.qty >= 1, "cart add returns qty");
+    const g = JSON.parse((await C.text("/api/cart")).t); ok(g.items && g.items[pid] >= 1, "/api/cart lists items");
+    const s2 = JSON.parse((await C.text("/cart/set", { method: "POST", form: { id: pid, qty: "2" }, headers: { "x-requested-with": "fetch" } })).t); ok(s2.ok && s2.qty === 2, "cart/set sets qty");
+    const s3 = JSON.parse((await C.text("/cart/set", { method: "POST", form: { id: pid, qty: "9999" }, headers: { "x-requested-with": "fetch" } })).t); ok(s3.ok === false || s3.qty <= 99, "cart/set respects stock");
+    const s4 = JSON.parse((await C.text("/cart/set", { method: "POST", form: { id: pid, qty: "0" }, headers: { "x-requested-with": "fetch" } })).t); ok(s4.ok && s4.qty === 0, "cart/set 0 removes");
+  }
   // blocked chat handling, inline mode, settings
   { await hook(msg(666, "/start")); await C.req("/x"); ok(true, "chat 666 registered (will 403 on send)"); }
   await reset(); await hook({ update_id: 1, inline_query: { id: "iq1", from: { id: 5001 }, query: "samsung" } }); { const l = await tglog(); const a = l.find((x) => x.method === "answerInlineQuery"); ok(!!a && a.p.results.length >= 1, "inline query returns products"); }
