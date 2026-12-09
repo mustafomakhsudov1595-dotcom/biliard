@@ -307,7 +307,7 @@ html[data-d="7"] .pc .old{font-size:12.5px;color:#6E7183;text-decoration:line-th
 html[data-d="7"] .pc .pr{flex-direction:column;align-items:flex-start;gap:0}
 html[data-d="7"] .pc .off-b{background:#FF3B6B;border-radius:8px;font-size:12px;top:10px;left:10px;padding:3px 8px}
 html[data-d="7"] .pc .fav{top:8px;right:8px;width:34px;height:34px;box-shadow:0 2px 8px rgba(23,25,35,.12)}
-html[data-d="7"] .pc .rt{margin:4px 0 2px}.pc .lowst{display:inline-block;font-size:12px;font-weight:700;color:#D6541E;margin:2px 0 0}
+html[data-d="7"] .pc .rt{margin:4px 0 2px}.pc .lowst{display:inline-block;font-size:12px;font-weight:700;color:#B3410F;margin:2px 0 0}
 html[data-d="7"] .pc .add{background:var(--v);color:#fff;border-radius:12px;min-height:40px;font-weight:800;box-shadow:none}
 html[data-d="7"] .pc .add:hover{background:#5B4BD6}
 /* toolbar chips */
@@ -329,7 +329,7 @@ html[data-d="7"] .pc .im img{transition:transform .3s}html[data-d="7"] .pc:hover
 html[data-d="7"] .hero .b h2,html[data-d="7"] .pc .price,html[data-d="7"] .buy .pr,html[data-d="7"] .sec-h h2{font-weight:800;letter-spacing:-.025em}
 html[data-d="7"] .hero .b{border-radius:20px}html[data-d="7"] .hero .b h2{font-size:clamp(24px,6.6vw,40px)}
 html[data-d="7"] .sec{margin:30px 0}html[data-d="7"] .sec-h h2{font-size:clamp(20px,2.6vw,26px)}
-html[data-d="7"] .sec-h a{border:0;background:#EDEAFD;color:var(--v);padding:7px 14px;border-radius:99px;font-weight:800}
+html[data-d="7"] .sec-h a{border:0;background:#EDEAFD;color:#5444d4;padding:7px 14px;border-radius:99px;font-weight:800}
 html[data-d="7"] .sec.deal{background:linear-gradient(135deg,#FF3B6B,#6D5CE7);color:#fff;border-radius:22px;padding:18px}
 html[data-d="7"] .sec.deal .pc{box-shadow:none}html[data-d="7"] .sec.deal .pc .im{background:#fff}html[data-d="7"] .sec.deal .pc .add{background:var(--v);color:#fff}
 html[data-d="7"] .sec.deal .sec-h a{background:rgba(255,255,255,.2);color:#fff}
@@ -350,7 +350,7 @@ html[data-d="7"] .fbody .btn{min-height:42px;border-radius:12px;padding:0 16px}
 html[data-d="7"] .sec.deal .pc,html[data-d="7"] .sec.deal .pc .t,html[data-d="7"] .sec.deal .pc .price,html[data-d="7"] .sec.deal .pc a{color:#171923}
 html[data-d="7"] .sec.deal .pc .br,html[data-d="7"] .sec.deal .pc .old{color:#6E7183}
 html[data-d="7"] .sec.deal .pc .add{color:#fff}
-html[data-d="7"] .sec.deal .pc .lowst{color:#D6541E}
+html[data-d="7"] .sec.deal .pc .lowst{color:#B3410F}
 html[data-d="7"] .pc .stp{width:100%;height:40px;border-radius:12px}
 /* v7 desktop hero: colour panel + photo on the right (no text over photos) */
 @media(min-width:960px){

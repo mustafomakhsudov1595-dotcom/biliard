@@ -505,3 +505,8 @@ a.muted,.buy a{min-height:24px}
 @keyframes shim{0%{background-position:100% 0}100%{background-position:-100% 0}}
 .pc .im{background:linear-gradient(100deg,#F1F1F7 30%,#E7E7F2 50%,#F1F1F7 70%) 0 0/200% 100%;animation:shim 1.3s linear 6}
 .pc .im img{position:relative}
+/* v16 — text-link contrast on tinted backgrounds */
+.sec-h a,.acc-h a,.crumbs a:hover{color:#5444d4}
+.pc .lowst{color:#B3410F}.buy a[href^="/store"],.f a,a.lnk{color:#5444d4}
+html[data-d="7"] .pc .br{font-size:11.5px}
+.pd{align-items:start}
