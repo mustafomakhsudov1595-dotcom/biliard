@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="uz"><head><meta charset="utf-8"><title>IMPRO MARKET — reklama</title>
+<style>
+@font-face{font-family:M;font-weight:500;src:url(node_modules/@fontsource/manrope/files/manrope-latin-500-normal.woff2)}
+@font-face{font-family:M;font-weight:700;src:url(node_modules/@fontsource/manrope/files/manrope-latin-700-normal.woff2)}
+@font-face{font-family:M;font-weight:800;src:url(node_modules/@fontsource/manrope/files/manrope-latin-800-normal.woff2)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1920px;overflow:hidden;background:#12141c;font-family:M,sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
+#st{position:relative;width:1080px;height:1920px;overflow:hidden;background:linear-gradient(180deg,#12141c 0%,#171923 100%)}
+.a{position:absolute;will-change:transform,opacity}
+.glow{border-radius:50%}
+.h1{font-weight:800;font-size:112px;line-height:1.04;letter-spacing:-3px;white-space:nowrap}
+.h2{font-weight:800;font-size:88px;line-height:1.06;letter-spacing:-2.5px;white-space:nowrap}
+.sub{font-weight:500;font-size:40px;line-height:1.3;color:rgba(255,255,255,.74);letter-spacing:-.2px}
+.grad{background:linear-gradient(90deg,#a99bff,#6D5CE7 60%,#8f7bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.cap{left:60px;top:170px;width:960px}
+.w{display:inline-block;white-space:pre}
+/* phone */
+.phone{left:220px;top:500px;width:640px;height:1340px;border-radius:100px;background:#0b0c11;padding:20px;box-shadow:0 0 0 3px #2a2d3a,0 0 0 9px #0b0c11,0 80px 160px rgba(109,92,231,.45),0 30px 80px rgba(0,0,0,.6)}
+.scr{position:relative;width:600px;height:1300px;border-radius:80px;overflow:hidden;background:#fff}
+.scr img{position:absolute;left:0;top:0;width:600px;display:block}
+.isl{position:absolute;left:230px;top:18px;width:140px;height:40px;border-radius:20px;background:#0b0c11;z-index:5}
+.shine{position:absolute;inset:0;border-radius:80px;z-index:6;pointer-events:none;background:linear-gradient(115deg,rgba(255,255,255,.10) 0%,rgba(255,255,255,0) 28%)}
+/* chips */
+.chip{background:#fff;color:#171923;border-radius:999px;padding:22px 38px;font-weight:700;font-size:40px;box-shadow:0 24px 60px rgba(0,0,0,.35);white-space:nowrap;display:flex;align-items:center;gap:16px}
+.chip i{width:18px;height:18px;border-radius:50%;background:#6D5CE7;display:block}
+/* trust cards */
+.card{left:80px;width:920px;background:#fff;color:#171923;border-radius:64px;box-shadow:0 40px 100px rgba(0,0,0,.45);display:flex;align-items:center;gap:40px;padding:0 56px}
+.card .ic{flex:none;width:136px;height:136px;border-radius:44px;background:#F0EEFE;display:grid;place-items:center}
+.card b{display:block;font-weight:800;font-size:54px;letter-spacing:-1.2px;line-height:1.1}
+.card span{display:block;font-weight:500;font-size:34px;color:#666A7E;margin-top:12px;line-height:1.25}
+/* tracker */
+.trk{left:80px;top:560px;width:920px;height:1080px;background:#fff;color:#171923;border-radius:72px;box-shadow:0 60px 140px rgba(109,92,231,.5);padding:64px 64px}
+.trk h3{font-weight:800;font-size:56px;letter-spacing:-1.4px}
+.trk .eta{margin-top:20px;display:inline-flex;gap:14px;align-items:center;background:#F0EEFE;color:#4B39C9;border-radius:999px;padding:16px 30px;font-weight:700;font-size:36px}
+.steps{position:relative;margin-top:60px;height:640px}
+.rail{position:absolute;left:43px;top:44px;width:10px;height:552px;border-radius:5px;background:#E8E9EF}
+.rail i{position:absolute;left:0;top:0;width:10px;height:0;border-radius:5px;background:linear-gradient(180deg,#8f7bff,#4B39C9)}
+.st{position:absolute;left:0;height:96px;display:flex;align-items:center;gap:36px;font-weight:700;font-size:48px;color:#9a9db0;letter-spacing:-.8px}
+.st u{width:96px;height:96px;border-radius:50%;background:#fff;border:8px solid #E8E9EF;display:grid;place-items:center;text-decoration:none;font-size:0}
+.st.on{color:#171923}
+.st.on u{background:#6D5CE7;border-color:#6D5CE7}
+.st.cur u{box-shadow:0 0 0 14px rgba(109,92,231,.22)}
+/* seller list */
+.row{left:60px;width:960px;height:112px;display:flex;align-items:center;gap:30px;font-weight:800;font-size:58px;letter-spacing:-1.4px;color:rgba(255,255,255,.4)}
+.row u{flex:none;width:84px;height:84px;border-radius:50%;border:6px solid rgba(255,255,255,.28);display:grid;place-items:center;text-decoration:none;font-size:34px;font-weight:800}
+.row.on{color:#fff}
+.row.on u{background:#fff;border-color:#fff;color:#4B39C9}
+.btn{border-radius:999px;font-weight:800;font-size:50px;letter-spacing:-1px;display:flex;align-items:center;justify-content:center;gap:20px}
+.foot{left:60px;width:960px;text-align:center;font-size:25px;font-weight:500;color:rgba(255,255,255,.5)}
+.prog{left:0;top:0;height:6px;width:1080px;background:linear-gradient(90deg,#6D5CE7,#a99bff);transform-origin:0 50%}
+svg{display:block}
+</style></head>
+<body><div id="st"></div>
+<script>
+// ---------- tiny deterministic timeline ----------
+const EA={lin:u=>u,out:u=>1-Math.pow(1-u,3),expo:u=>u>=1?1:1-Math.pow(2,-10*u),io:u=>u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2,back:u=>{const c1=1.45,c3=c1+1;return 1+c3*Math.pow(u-1,3)+c1*Math.pow(u-1,2)}};
+const items=[],fns=[];
+const st=document.getElementById('st');
+function mk(html,cls,css){const d=document.createElement('div');d.className='a '+(cls||'');if(css)d.style.cssText=css;d.innerHTML=html||'';st.appendChild(d);return d}
+function K(el,tr){items.push({el,tr});return el}
+function ev(kf,t){if(t<=kf[0][0])return kf[0][1];for(let i=1;i<kf.length;i++){if(t<=kf[i][0]){const a=kf[i-1],b=kf[i];const u=(t-a[0])/(b[0]-a[0]);return a[1]+(b[1]-a[1])*EA[b[2]||'out'](u)}}return kf[kf.length-1][1]}
+// in/out helper: fade+slide in at a, out at b
+function io(el,a,b,o={}){const dy=o.dy??50,dx=o.dx??0,d=o.d??.55,x=o.x??0,y=o.y??0,s0=o.s??1;
+  const tr={o:[[a,0],[a+d*.7,1,'out'],[b,1],[b+.35,0,'io']],y:[[a,y+dy],[a+d,y,o.e||'out'],[b,y],[b+.35,y-dy*.6,'io']]};
+  if(dx)tr.x=[[a,x+dx],[a+d,x,'out'],[b,x],[b+.35,x-dx*.6,'io']];
+  if(s0!==1)tr.s=[[a,s0],[a+d,1,'out']];
+  return K(el,tr)}
+function words(el,text,a,gap=.09,d=.55,cls=''){el.innerHTML='';text.split(' ').forEach((w,i)=>{const s=document.createElement('span');s.className='w '+cls;s.textContent=w+(i<text.split(' ').length-1?' ':'');el.appendChild(s);K(s,{o:[[a+i*gap,0],[a+i*gap+d*.6,1,'out']],y:[[a+i*gap,46],[a+i*gap+d,0,'out']]})})}
+function fit(el,max){let fs=parseFloat(getComputedStyle(el).fontSize);while(el.scrollWidth>max&&fs>30){fs-=2;el.style.fontSize=fs+'px'}}
+
+const LOGO=(c,u)=>`<svg viewBox="0 0 214 52" width="100%" height="100%"><defs><linearGradient id="lg${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b73ff"/><stop offset="1" stop-color="#3d1fd1"/></linearGradient></defs><path d="M14 15.5a9 9 0 0 1 18 0" fill="none" stroke="#7a63ff" stroke-width="3.6" stroke-linecap="round"/><path d="M5 17h36l3.4 27c.2 1.5-1 2.8-2.5 2.8H4.1c-1.5 0-2.7-1.3-2.5-2.8z" fill="url(#lg${u})"/><path d="M11 40l9.5-15 7 7 9-12.5" fill="none" stroke="#fff" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/><text x="56" y="30" font-family="M" font-weight="800" font-size="27" letter-spacing="-.5" fill="${c}">IMPRO</text><text x="57" y="46" font-family="M" font-weight="600" font-size="10.5" letter-spacing="7.2" fill="${c}">MARKET</text></svg>`;
+const MARK=u=>`<svg viewBox="0 0 48 52" width="100%" height="100%"><defs><linearGradient id="mk${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b73ff"/><stop offset="1" stop-color="#3d1fd1"/></linearGradient></defs><path d="M14 15.5a9 9 0 0 1 18 0" fill="none" stroke="#a99bff" stroke-width="3.6" stroke-linecap="round"/><path d="M5 17h36l3.4 27c.2 1.5-1 2.8-2.5 2.8H4.1c-1.5 0-2.7-1.3-2.5-2.8z" fill="url(#mk${u})"/><path d="M11 40l9.5-15 7 7 9-12.5" fill="none" stroke="#fff" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const ICON={
+ shield:'<svg width="76" height="76" viewBox="0 0 24 24" fill="none" stroke="#6D5CE7" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M8.8 12.2l2.2 2.2 4.2-4.6"/></svg>',
+ back:'<svg width="76" height="76" viewBox="0 0 24 24" fill="none" stroke="#6D5CE7" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
+ truck:'<svg width="76" height="76" viewBox="0 0 24 24" fill="none" stroke="#6D5CE7" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h11v10H3z"/><path d="M14 9h4l3 3v4h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>',
+ tg:'<svg width="76" height="76" viewBox="0 0 24 24" fill="none" stroke="#6D5CE7" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4L3 11l6 2.2L11 20l3.2-4.2L19 19z"/><path d="M9 13.2L21 4"/></svg>',
+ check:'<svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+ plane:'<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4L3 11l6 2.2L11 20l3.2-4.2L19 19z"/></svg>',
+ pkg:'<svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="#6D5CE7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5L12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5l9 4.5 9-4.5M12 12v9"/></svg>'
+};
+
+// ---------- background ----------
+mk('', 'glow', 'left:-380px;top:-420px;width:1500px;height:1500px;background:radial-gradient(closest-side,rgba(109,92,231,.55),rgba(109,92,231,0))');
+const g1=st.lastChild;K(g1,{x:[[0,0],[57,260,'lin']],y:[[0,0],[57,180,'lin']]});
+mk('', 'glow', 'left:180px;top:1000px;width:1500px;height:1500px;background:radial-gradient(closest-side,rgba(61,31,209,.55),rgba(61,31,209,0))');
+const g2=st.lastChild;K(g2,{x:[[0,0],[57,-300,'lin']],y:[[0,0],[57,-200,'lin']]});
+// seller section violet wash
+const wash=mk('', '', 'left:0;top:0;width:1080px;height:1920px;background:linear-gradient(180deg,#3d1fd1 0%,#2a1a8f 40%,#171923 100%)');
+K(wash,{o:[[37.3,0],[38.4,1,'io'],[49.2,1],[50.4,0,'io']]});
+const prog=mk('', 'prog');K(prog,{});fns.push(t=>{prog.style.transform=`scaleX(${Math.min(1,t/57)})`});
+
+// ---------- S1 hook (0 – 4.9) ----------
+const mark=mk(MARK(1),'','left:440px;top:520px;width:200px;height:216px');
+K(mark,{s:[[.2,.2],[1.0,1,'back'],[4.3,1],[4.9,.6,'io']],o:[[.2,0],[.6,1,'out'],[4.3,1],[4.9,0,'io']],y:[[.2,40],[1.0,0,'out'],[4.3,0],[4.9,-120,'io']]});
+const l1=mk('','h1','left:0;top:800px;width:1080px;text-align:center');words(l1,'Bozor endi',1.0,.14);
+K(l1,{o:[[0,1],[4.3,1],[4.8,0,'io']],y:[[0,0],[4.3,0],[4.9,-80,'io']]});
+const l2=mk('','h1','left:0;top:930px;width:1080px;text-align:center;font-size:104px');words(l2,"cho'ntagingizda.",1.6,.1,.7,'grad');
+K(l2,{o:[[0,1],[4.3,1],[4.8,0,'io']],y:[[0,0],[4.3,0],[4.9,-80,'io']]});
+const l3=mk('IMPRO MARKET &nbsp;·&nbsp; O‘zbekiston onlayn bozori','sub','left:0;top:1120px;width:1080px;text-align:center;letter-spacing:3px;font-size:34px');
+K(l3,{o:[[2.8,0],[3.4,1,'out'],[4.3,1],[4.8,0,'io']],y:[[2.8,30],[3.4,0,'out']]});
+
+// ---------- S2 (4.7 – 12.7): home ----------
+const c2=mk('','cap');words(c2.appendChild(Object.assign(document.createElement('div'),{className:'h2'})),'Kerakli hamma narsa',5.0,.1);
+c2.insertAdjacentHTML('beforeend','<div class="h2" id="c2b"></div>');words(document.getElementById('c2b'),'bitta joyda.',5.45,.1,.6,'grad');
+io(c2,4.9,12.1,{dy:0});
+const c2s=mk('Telefon, kiyim, uy-ro‘zg‘or va boshqa kategoriyalar','sub','left:60px;top:400px;width:960px;font-size:38px');io(c2s,5.7,12.1,{dy:30});
+
+// phone (persistent 5.2 – 27.4)
+const phone=mk('<div class="scr" id="scr"><div class="isl"></div><div class="shine"></div></div>','phone');
+K(phone,{y:[[5.0,1500],[6.4,0,'expo'],[27.0,0],[28.2,1500,'io']],s:[[5.0,.96],[6.4,1,'out']]});
+const scr=document.getElementById('scr');
+function img(src,css){const i=document.createElement('img');i.src='shots/'+src+'.png';i.style.cssText=css||'';scr.insertBefore(i,scr.firstChild);return i}
+const imHome=img('home_full');   // 780 wide -> 640 (scale .82), long page
+const imSearch=img('search');const imFilter=img('filter');const imProd=img('product');const imCart=img('cart');
+K(imHome,{o:[[0,1],[12.5,1],[13.0,0,'io']],y:[[5.0,0],[7.4,0],[12.6,-1650,'io']]});
+K(imSearch,{o:[[12.5,0],[13.1,1,'io'],[16.0,1],[16.5,0,'io']],s:[[12.5,1.04],[13.4,1,'out']]});
+K(imFilter,{o:[[16.0,0],[16.6,1,'io'],[19.4,1],[19.9,0,'io']],s:[[16.0,1.04],[16.9,1,'out']]});
+K(imProd,{o:[[19.4,0],[20.0,1,'io'],[23.0,1],[23.5,0,'io']],s:[[19.4,1.04],[20.3,1,'out']]});
+K(imCart,{o:[[23.0,0],[23.6,1,'io'],[27.0,1]],s:[[23.0,1.04],[23.9,1,'out']]});
+
+// floating category chips on S2
+[['Elektronika',40,1010,6.9],['Kiyim-kechak',650,1170,7.5],['Uy va oshxona',40,1330,8.1],['Go‘zallik va parvarish',480,1490,8.7],['Sport',60,1650,9.3]].forEach(([t,x,y,a],i)=>{
+  const c=mk('<i></i>'+t,'chip',`left:${x}px;top:${y}px`);
+  K(c,{o:[[a,0],[a+.45,1,'out'],[11.9,1],[12.4,0,'io']],y:[[a,60],[a+.6,0,'back']],s:[[a,.8],[a+.5,1,'back']]});
+  fns.push(t=>{if(t>a&&t<12.5)c.style.marginTop=(Math.sin((t-a)*2.2+i)*10)+'px'})});
+
+// ---------- S3 (12.5 – 23.2): search / filter / choose ----------
+function cap3(n,title,sub,a,b){
+  const c=mk('','cap');c.innerHTML=`<div class="sub" style="font-weight:800;letter-spacing:6px;font-size:34px;color:#a99bff;margin-bottom:14px">${n} / 03</div><div class="h2" style="font-size:112px">${title}</div><div class="sub" style="margin-top:20px;font-size:40px">${sub}</div>`;io(c,a,b,{dy:60});}
+cap3('01','Qidiring','Natijalar yozishingiz bilan chiqadi',12.8,15.9);
+cap3('02','Saralang','Narx, brend va xususiyatlar bo‘yicha',16.2,19.3);
+cap3('03','Tanlang','Katta rasm, aniq narx, yetkazish sanasi',19.6,22.9);
+
+// ---------- S4 (23 – 31.2): cart + tracking ----------
+const c4=mk('','cap');c4.innerHTML=`<div class="h2" style="font-size:104px">Savatga soling.</div><div class="h2 grad" style="font-size:104px;margin-top:6px">Buyurtma bering.</div><div class="sub" style="margin-top:22px">Yetkazish narxi va muddati oldindan ko‘rinadi</div>`;
+io(c4,23.2,26.9,{dy:60});
+// tracker card
+const trk=mk(`<h3>Buyurtmani kuzating</h3><div class="eta">${ICON.pkg.replace('width="60" height="60"','width="40" height="40"')}Taxminiy yetkazish: 11–12 dek</div>
+<div class="steps"><div class="rail"><i id="rf"></i></div>
+${['Qabul qilindi','Tayyorlanmoqda','Yo‘lda','Yetkazildi'].map((s,i)=>`<div class="st" id="st${i}" style="top:${i*184}px"><u>${ICON.check}</u>${s}</div>`).join('')}</div>`,'trk');
+K(trk,{o:[[27.9,0],[28.5,1,'out'],[30.8,1],[31.3,0,'io']],y:[[27.9,200],[28.7,0,'expo'],[30.8,0],[31.3,-80,'io']],s:[[27.9,.94],[28.7,1,'out']]});
+const c4b=mk('','cap');c4b.innerHTML=`<div class="h2" style="font-size:104px">Har qadamini</div><div class="h2 grad" style="font-size:104px;margin-top:6px">kuzating.</div><div class="sub" style="margin-top:22px">Holat o‘zgarsa — xabar keladi</div>`;
+io(c4b,27.7,30.9,{dy:60});
+fns.push(t=>{const p=Math.max(0,Math.min(3,(t-28.7)/(30.5-28.7)*3));
+  for(let i=0;i<4;i++){const e=document.getElementById('st'+i);e.classList.toggle('on',p>=i-.001);e.classList.toggle('cur',Math.floor(p+.001)===i&&t>28.7&&t<31)}
+  document.getElementById('rf').style.height=(p/3*552)+'px'});
+
+// ---------- S5 (31 – 38.2): trust ----------
+const c5=mk('','cap');c5.innerHTML=`<div class="h2" style="font-size:104px">Ishonch bilan</div><div class="h2 grad" style="font-size:104px;margin-top:6px">xarid qiling.</div>`;io(c5,31.2,37.5,{dy:60});
+[['shield','Tekshirilgan sotuvchilar','Har bir do‘kon tekshiruvdan o‘tadi',640,31.6],['truck','Butun respublika bo‘ylab','Viloyatlar bo‘yicha yetkazib berish',930,33.4],['back','14 kun ichida qaytarish','Mahsulot mos kelmasa — qaytaring',1220,35.3],['tg','Telegram va brauzer','@impromarket_bot',1510,36.4]].forEach(([ic,t,s,y,a])=>{
+  const c=mk(`<div class="ic">${ICON[ic]}</div><div><b>${t}</b><span>${s}</span></div>`,'card',`top:${y}px;height:250px`);
+  K(c,{o:[[a,0],[a+.5,1,'out'],[37.4,1],[37.9,0,'io']],y:[[a,120],[a+.7,0,'expo'],[37.4,0],[37.9,-50,'io']],s:[[a,.94],[a+.6,1,'out']]})});
+
+// ---------- S6 (38 – 50.2): sellers ----------
+const c6=mk('','cap');c6.innerHTML=`<div class="h2" style="font-size:112px">Sotuvchimisiz?</div><div class="h2 grad" style="font-size:80px;margin-top:10px;background:linear-gradient(90deg,#fff,#d9d3ff);-webkit-background-clip:text;background-clip:text;color:transparent">Do‘koningizni oching.</div>`;io(c6,38.3,49.6,{dy:60});
+const steps=['Ariza bering','Tekshiruvdan o‘ting','Mahsulot qo‘shing','Tavsifni AI yozadi','Buyurtmalarni boshqaring'];
+const stT=[42.6,43.7,44.9,46.2,48.0];
+steps.forEach((s,i)=>{const r=mk(`<u>${i+1}</u>${s}`,'row',`top:${430+i*122}px`);
+  io(r,stT[i]-.2,49.6,{dy:50,d:.5});
+  fns.push(t=>{r.classList.toggle('on',t>=stT[i]);const u=r.firstChild;if(t>=stT[i])u.innerHTML=ICON.check.replace('#fff','#4B39C9').replace('width="52" height="52"','width="44" height="44"');else u.textContent=i+1})});
+// seller phone peeking from bottom
+const ph2=mk('<div class="scr" id="scr2"><div class="shine"></div></div>','phone','top:1160px');
+K(ph2,{y:[[39.0,700],[40.4,0,'expo'],[49.3,0],[50.4,700,'io']],o:[[39.0,0],[39.4,1,'out'],[49.6,1],[50.2,0]]});
+const scr2=document.getElementById('scr2');const sf=document.createElement('img');sf.src='shots/seller_create_full.png';sf.style.cssText='position:absolute;left:0;top:0;width:600px';scr2.insertBefore(sf,scr2.firstChild);
+K(sf,{y:[[39.5,0],[41,0],[49.5,-900,'io']]});
+
+// ---------- S7 CTA (50 – 57) ----------
+const lg=mk(LOGO('#fff',2),'','left:190px;top:420px;width:700px;height:170px');
+K(lg,{o:[[50.6,0],[51.1,1,'out']],s:[[50.6,.7],[51.4,1,'back']],y:[[50.6,60],[51.4,0,'out']]});
+const t1=mk('Sizning tanlovingiz.','h2','left:0;top:690px;width:1080px;text-align:center;font-size:84px');words(t1,'Sizning tanlovingiz.',51.3,.1);
+const t2=mk('','h2','left:0;top:800px;width:1080px;text-align:center;font-size:84px');words(t2,'Bizning imkoniyatimiz.',51.9,.1,.6,'grad');
+const tg=mk(ICON.plane+'<span>@impromarket_bot</span>','btn','left:150px;top:1060px;width:780px;height:150px;background:#fff;color:#171923');
+K(tg,{o:[[53.4,0],[53.9,1,'out']],y:[[53.4,70],[54.1,0,'expo']],s:[[53.4,.9],[54.0,1,'back']]});
+tg.style.color='#171923';
+const cta=mk('Xarid qiling · Sotuvchi bo‘ling','btn','left:150px;top:1250px;width:780px;height:150px;background:linear-gradient(90deg,#8f7bff,#6D5CE7 55%,#4B39C9);box-shadow:0 30px 80px rgba(109,92,231,.55)');
+K(cta,{o:[[53.9,0],[54.4,1,'out']],y:[[53.9,70],[54.6,0,'expo']],s:[[53.9,.9],[54.5,1,'back']]});
+fns.push(t=>{if(t>54)cta.style.transform=`translateY(0) scale(${1+Math.sin((t-54)*4)*.012})`});
+const dis=mk('Interfeys namunaviy (demo) ma‘lumotlar bilan ko‘rsatilgan. Mahsulot va sotuvchilar haqiqiy emas.','foot','top:1640px');
+K(dis,{o:[[54.2,0],[54.8,1,'out']]});
+// S7 global fade/out holds until 57
+
+// footnote on phone scenes
+const fn=mk('Interfeys namunaviy (demo) ma‘lumotlar bilan ko‘rsatilgan','foot','top:1868px;font-size:24px');
+K(fn,{o:[[5.6,0],[6.2,.8,'out'],[30.8,.8],[31.2,0],[39.2,0],[39.7,.8,'out'],[49.4,.8],[49.9,0]]});
+
+// ---------- global fade in/out ----------
+const fade=mk('','','left:0;top:0;width:1080px;height:1920px;background:#12141c;pointer-events:none');
+K(fade,{o:[[0,1],[.45,0,'io'],[56.4,0],[57,1,'io']]});
+
+// ---------- seek ----------
+window.__seek=function(t){
+  for(const {el,tr} of items){
+    const x=tr.x?ev(tr.x,t):0,y=tr.y?ev(tr.y,t):0,s=tr.s?ev(tr.s,t):1;
+    if(tr.x||tr.y||tr.s)el.style.transform=`translate3d(${x}px,${y}px,0) scale(${s})`;
+    if(tr.o)el.style.opacity=ev(tr.o,t);
+  }
+  for(const f of fns)f(t);
+};
+window.__ready=Promise.all([document.fonts.ready,...Array.from(document.images).map(i=>i.decode().catch(()=>{}))]).then(()=>{document.querySelectorAll('.h1,.h2').forEach(e=>{});window.__seek(0);return true});
+window.__ready.then(()=>{if(location.hash==='#p')window.__seek(+new URLSearchParams(location.search).get('t')||0)});
+</script></body></html>
