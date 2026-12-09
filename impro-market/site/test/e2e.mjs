@@ -207,6 +207,10 @@ console.log("\n[13] Telegram bot + AI assistant");
     ok(/ostate/.test(od) && /data-poll/.test(od), "status banner + live poll marker present"); }
   { const num = ((await C.text("/orders")).t.match(/<b>(IM-[A-Z0-9-]+)<\/b>/) ?? [])[1]; const j = await (await ANON.req(`/api/order-status/${num}`)).json(); ok(typeof j.status === "string", "order status endpoint returns status"); const r = await ANON.req("/api/order-status/NOPE-1"); ok(r.status === 404, "unknown order → 404"); }
   { const nt = (await C.text("/notifications")).t; ok(/Sotuvchi buyurtmangizni tayyorlamoqda/.test(nt) && /yo&#39;lda|yo'lda/i.test(nt), "customer got status notifications with friendly wording"); }
+  // extras: recently viewed, reorder, invoice, manifest, share
+  { const R = new Actor("rv"); await R.req("/product/" + slug); const { t } = await R.text("/"); ok(/Yaqinda ko&#39;rganlaringiz|Yaqinda ko'rganlaringiz/.test(t), "recently viewed rail on home"); }
+  { const oid3 = (await C.text("/orders")).t.match(/\/order\/(\d+)/)?.[1]; const r = await C.req(`/order/${oid3}/reorder`, { method: "POST", form: {} }); ok([302, 303].includes(r.status) && /cart|order/.test(loc(r)), "reorder handled"); const inv = await C.text(`/order/${oid3}/invoice`); ok(inv.r.status === 200 && /Jami/.test(inv.t), "order invoice page"); const o2 = await ANON.req(`/order/${oid3}/invoice`); ok(o2.status !== 200, "invoice requires login"); }
+  { const r = await ANON.req("/manifest.webmanifest"); ok(r.status === 200 && (await r.text()).includes("IMPRO"), "PWA manifest served"); const pp = (await ANON.text("/product/" + slug)).t; ok(pp.includes("data-share"), "share button on product"); }
   // blocked chat handling, inline mode, settings
   { await hook(msg(666, "/start")); await C.req("/x"); ok(true, "chat 666 registered (will 403 on send)"); }
   await reset(); await hook({ update_id: 1, inline_query: { id: "iq1", from: { id: 5001 }, query: "samsung" } }); { const l = await tglog(); const a = l.find((x) => x.method === "answerInlineQuery"); ok(!!a && a.p.results.length >= 1, "inline query returns products"); }

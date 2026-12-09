@@ -38,4 +38,6 @@ const hero=$("#hero");if(hero&&hero.children.length>1&&matchMedia("(max-width:95
 
 // live order status: reload the page when the status changes (checks every 20s while the tab is visible)
 const po=$("[data-poll]");if(po){const cur=po.getAttribute("data-status");const tick=()=>{if(document.hidden)return;fetch(po.getAttribute("data-poll"),{cache:"no-store"}).then(r=>r.json()).then(r=>{if(r.status&&r.status!==cur)location.reload()}).catch(()=>{})};setInterval(tick,20000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick()})}
+
+document.addEventListener("click",e=>{const b=e.target.closest("[data-share]");if(!b)return;const d={title:b.dataset.share,url:location.href.split("#")[0]};if(navigator.share){navigator.share(d).catch(()=>{})}else{(navigator.clipboard?navigator.clipboard.writeText(d.url):Promise.reject()).then(()=>toast("Havola nusxalandi")).catch(()=>{location.href="https://t.me/share/url?url="+encodeURIComponent(d.url)+"&text="+encodeURIComponent(d.title)})}});
 })();
