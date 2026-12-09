@@ -137,6 +137,7 @@ shop.get("/product/:slug", async (c) => {
   const db = c.env.DB; const lang = c.get("lang"); const u = c.get("user"); const origin = new URL(c.req.url).origin;
   const p = await db.prepare(`SELECT p.*,s.name store_name,s.slug store_slug,s.description store_desc,sl.verified_at,cat.name_uz cat_name,cat.slug cat_slug FROM products p JOIN stores s ON s.id=p.store_id JOIN sellers sl ON sl.id=s.seller_id JOIN categories cat ON cat.id=p.category_id WHERE p.slug=? AND p.status='active' AND sl.status='approved'`).bind(c.req.param("slug")).first<any>();
   if (!p) return notFound(c);
+  const qa = (await db.prepare("SELECT q.question,q.answer,q.created_at,q.user_id,u.name FROM product_questions q JOIN users u ON u.id=q.user_id WHERE q.product_id=? AND (q.answer IS NOT NULL OR q.user_id=?) ORDER BY q.id DESC LIMIT 20").bind(p.id, u?.id ?? 0).all<any>()).results;
   const [imgs, revs, sim, favs] = await Promise.all([
     db.prepare("SELECT url FROM product_images WHERE product_id=? ORDER BY sort").bind(p.id).all<{ url: string }>(),
     db.prepare("SELECT r.rating,r.body,r.created_at,u.name FROM reviews r JOIN users u ON u.id=r.user_id WHERE r.product_id=? AND r.status='published' ORDER BY r.id DESC LIMIT 20").bind(p.id).all<any>(),
@@ -170,10 +171,22 @@ shop.get("/product/:slug", async (c) => {
      <div class="card s" style="margin-top:12px"><div class="sm muted">Sotuvchi</div><h3 style="margin:2px 0 6px"><a href="/store/${p.store_slug}" style="color:var(--v)">${p.store_name}</a></h3>${p.verified_at ? h`<span class="verified">✔ Tasdiqlangan sotuvchi</span><div class="sm muted">Hujjatlari ${p.verified_at.slice(0, 10)} sanada tekshirilgan</div>` : h`<span class="tag gray">Hujjat tekshiruvi jarayonida</span>`}</div></aside></div>
     <section class="sec"><h2>Sharhlar</h2>${canReview ? h`<form method="post" action="/review" class="card s" style="margin-bottom:16px"><input type="hidden" name="item" value="${canReview}"><input type="hidden" name="slug" value="${p.slug}"><div class="f2"><div class="f"><label>Baho</label><select name="rating"><option value="5">★★★★★ 5</option><option value="4">★★★★ 4</option><option value="3">★★★ 3</option><option value="2">★★ 2</option><option value="1">★ 1</option></select></div><div class="f"><label>Sharh</label><textarea name="body" maxlength="1000" rows="2"></textarea></div></div><button class="btn sm">Sharh yuborish</button><span class="sm muted"> Sharh moderatsiyadan o'tgach ko'rinadi.</span></form>` : ""}
      ${revs.results.length ? revs.results.map((r) => h`<div class="card" style="margin-bottom:8px"><div class="row sm">${stars(r.rating)}<b>${r.name ?? "Xaridor"}</b><span class="verified">✔ Tasdiqlangan xarid</span><span class="muted right">${r.created_at.slice(0, 10)}</span></div><p style="margin:8px 0 0">${r.body ?? ""}</p></div>`) : h`<p class="muted">Hozircha sharhlar yo'q. Sharhni faqat mahsulotni olgan xaridorlar qoldira oladi.</p>`}</section>
+    <section class="sec"><h2>Savol-javob</h2>${u ? h`<form method="post" action="/product/${p.slug}/ask" class="card s" style="margin:14px 0"><div class="f"><label>Sotuvchiga savol bering</label><textarea name="q" rows="2" maxlength="500" required minlength="5" placeholder="Masalan: kafolat bormi, rangi qanday?"></textarea></div><button class="btn sm">Yuborish</button><span class="sm muted"> Javob kelgach hammaga ko'rinadi.</span></form>` : h`<p class="sm muted"><a href="/login?next=/product/${p.slug}" style="color:var(--v);font-weight:700">Kiring</a> va sotuvchiga savol bering.</p>`}
+     ${qa.length ? qa.map((x) => h`<div class="card" style="margin-bottom:8px"><div class="sm muted">${x.name ?? "Xaridor"} · ${x.created_at.slice(0, 10)}</div><p style="margin:4px 0"><b>${x.question}</b></p>${x.answer ? h`<div class="alert info" style="margin:6px 0 0"><b>Sotuvchi:</b> ${x.answer}</div>` : h`<span class="tag gray">Javob kutilmoqda (faqat siz ko'rasiz)</span>`}</div>`) : h`<p class="muted">Hozircha savollar yo'q.</p>`}</section>
     ${sim.results.length ? h`<section class="sec"><div class="sec-h"><h2>O'xshash mahsulotlar</h2></div>${rail(sim.results, favs, lang)}</section>` : ""}${recent?.length ? h`<section class="sec"><div class="sec-h"><h2>Yaqinda ko'rganlaringiz</h2></div>${rail(recent, favs, lang)}</section>` : ""}` });
 });
 
 // ───────── Store ─────────
+shop.post("/product/:slug/ask", async (c) => {
+  if (!csrfOk(c)) return c.text("Forbidden", 403); const r = needUser(c); if (r) return r; const u = c.get("user")!; const db = c.env.DB;
+  const p = await db.prepare("SELECT p.id,p.title,sl.user_id seller FROM products p JOIN stores s ON s.id=p.store_id JOIN sellers sl ON sl.id=s.seller_id WHERE p.slug=? AND p.status='active'").bind(c.req.param("slug")).first<any>(); if (!p) return notFound(c);
+  const q = fval(await c.req.parseBody(), "q").slice(0, 500); const back = `/product/${c.req.param("slug")}#qa`;
+  if (q.length < 5) return go(c, back, "err", "Savol juda qisqa");
+  const { rateLimit } = await import("../lib/auth"); if (!(await rateLimit(db, `ask:${u.id}`, 5, 3600))) return go(c, back, "err", "Juda ko'p savol. Keyinroq urinib ko'ring");
+  const id = (await db.prepare("INSERT INTO product_questions(product_id,user_id,question) VALUES(?,?,?)").bind(p.id, u.id, q).run()).meta.last_row_id;
+  await notify(db, p.seller, "Mahsulotga yangi savol", `${p.title}: ${q.slice(0, 150)}`, { link: "/seller/questions" }); void id;
+  return go(c, back, "ok", "Savolingiz sotuvchiga yuborildi");
+});
 shop.get("/store/:slug", async (c) => {
   const db = c.env.DB; const url = new URL(c.req.url);
   const s = await db.prepare("SELECT st.*,sl.verified_at FROM stores st JOIN sellers sl ON sl.id=st.seller_id WHERE st.slug=? AND sl.status='approved'").bind(c.req.param("slug")).first<any>(); if (!s) return notFound(c);

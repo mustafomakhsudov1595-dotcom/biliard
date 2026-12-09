@@ -12,6 +12,16 @@ async function stockAlerts(db: D1Database) {
   }
 }
 
+// Tell users who favourited a product when its price dropped (queue filled by a DB trigger).
+async function priceDrops(db: D1Database) {
+  const rows = (await db.prepare("SELECT d.id,d.product_id,d.old_price,d.new_price,p.title,p.slug FROM price_drops d JOIN products p ON p.id=d.product_id WHERE d.done=0 LIMIT 5").all<any>()).results;
+  for (const r of rows) {
+    await db.prepare("UPDATE price_drops SET done=1 WHERE id=?").bind(r.id).run();
+    const us = (await db.prepare("SELECT user_id FROM favorites WHERE product_id=? LIMIT 200").bind(r.product_id).all<{ user_id: number }>()).results;
+    for (const u of us) await notify(db, u.user_id, "Sevimli mahsulot arzonlashdi 🔥", `${r.title}: ${r.old_price.toLocaleString("ru-RU")} → ${r.new_price.toLocaleString("ru-RU")} so'm`, { link: `/product/${r.slug}` });
+  }
+}
+
 // Ask for a review ~2 days after delivery (once per order).
 async function reviewAsks(db: D1Database) {
   const os = (await db.prepare(`SELECT o.id,o.number,o.user_id FROM orders o WHERE o.status='delivered' AND COALESCE(o.review_asked,0)=0
@@ -71,7 +81,7 @@ async function autoSetupBot(env: Env) {
 
 export async function runCron(env: Env) {
   const db = env.DB; const jobs: [string, () => Promise<unknown>][] = [
-    ["expire", () => expireOrders(db)], ["flush", () => flushOutbox(env, 50)], ["stock", () => stockAlerts(db)], ["reviews", () => reviewAsks(db)],
+    ["expire", () => expireOrders(db)], ["flush", () => flushOutbox(env, 50)], ["stock", () => stockAlerts(db)], ["reviews", () => reviewAsks(db)], ["pricedrops", () => priceDrops(db)],
     ["lowstock", () => lowStock(db)], ["digest", () => digest(db)], ["prune", () => prune(db)], ["botsetup", () => autoSetupBot(env)],
   ];
   for (const [n, f] of jobs) { try { await f(); } catch (e) { console.error("cron", n, e); } }

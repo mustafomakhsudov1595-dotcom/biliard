@@ -211,6 +211,20 @@ console.log("\n[13] Telegram bot + AI assistant");
   { const R = new Actor("rv"); await R.req("/product/" + slug); const { t } = await R.text("/"); ok(/Yaqinda ko&#39;rganlaringiz|Yaqinda ko'rganlaringiz/.test(t), "recently viewed rail on home"); }
   { const oid3 = (await C.text("/orders")).t.match(/\/order\/(\d+)/)?.[1]; const r = await C.req(`/order/${oid3}/reorder`, { method: "POST", form: {} }); ok([302, 303].includes(r.status) && /cart|order/.test(loc(r)), "reorder handled"); const inv = await C.text(`/order/${oid3}/invoice`); ok(inv.r.status === 200 && /Jami/.test(inv.t), "order invoice page"); const o2 = await ANON.req(`/order/${oid3}/invoice`); ok(o2.status !== 200, "invoice requires login"); }
   { const r = await ANON.req("/manifest.webmanifest"); ok(r.status === 200 && (await r.text()).includes("IMPRO"), "PWA manifest served"); const pp = (await ANON.text("/product/" + slug)).t; ok(pp.includes("data-share"), "share button on product"); }
+  // Q&A, CSV, price-drop alert
+  { const r = await C.req(`/product/${slug}/ask`, { method: "POST", form: { q: "Kafolat bormi va rangi qanday?" } }); ok([302, 303].includes(r.status), "customer asks product question");
+    const sq = (await S.text("/seller/questions")).t; const qid = (sq.match(/\/seller\/questions\/(\d+)/) ?? [])[1]; ok(!!qid && sq.includes("Kafolat bormi"), "seller sees the question");
+    const pub0 = (await ANON.text("/product/" + slug)).t; ok(!pub0.includes("Kafolat bormi"), "unanswered question hidden from public");
+    await S.req(`/seller/questions/${qid}`, { method: "POST", form: { a: "Ha, 12 oy kafolat, rang qora." } });
+    const pub1 = (await ANON.text("/product/" + slug)).t; ok(pub1.includes("12 oy kafolat, rang qora"), "answered question public");
+    ok((await C.text("/notifications")).t.includes("Savolingizga javob berildi"), "asker notified of answer"); }
+  { const r = await S.req("/seller/export/products.csv"); const t = await r.text(); ok(r.status === 200 && /title,|"title"/.test(t) && r.headers.get("content-type").includes("csv"), "seller products CSV export");
+    ok((await S.req("/seller/export/orders.csv")).status === 200, "seller orders CSV export");
+    ok((await ANON.req("/seller/export/products.csv")).status !== 200, "CSV export requires seller login"); }
+  { const fd = new FormData(); fd.append("file", new Blob(['title,category_slug,price,stock,brand,description\n"CSV Test mahsulot",telefon,150000,5,Brend,"Tavsif, vergul bilan"\n"Xato qator",yoq-kategoriya,1000,1,,\n'], { type: "text/csv" }), "p.csv");
+    const r = await S.req("/seller/import", { method: "POST", form: fd }); ok([302, 303].includes(r.status), "CSV import handled");
+    const t = (await S.text("/seller/products")).t; ok(t.includes("CSV Test mahsulot"), "imported product listed (pending/moderation)"); ok(!(await ANON.text("/search?q=CSV+Test")).t.includes("CSV Test mahsulot"), "imported product not public before approval"); }
+  { await C.req("/wishlist/toggle", { method: "POST", form: { id: pid } }); await S.req("/seller/inventory", { method: "POST", form: { id: pid, stock: "5", price: "500000" } }); await sched(); await new Promise((r) => setTimeout(r, 800)); const nt = (await C.text("/notifications")).t; ok(/arzonlashdi/i.test(nt), "price drop notification delivered"); }
   // blocked chat handling, inline mode, settings
   { await hook(msg(666, "/start")); await C.req("/x"); ok(true, "chat 666 registered (will 403 on send)"); }
   await reset(); await hook({ update_id: 1, inline_query: { id: "iq1", from: { id: 5001 }, query: "samsung" } }); { const l = await tglog(); const a = l.find((x) => x.method === "answerInlineQuery"); ok(!!a && a.p.results.length >= 1, "inline query returns products"); }

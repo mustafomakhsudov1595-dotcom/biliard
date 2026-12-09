@@ -4,7 +4,7 @@ import { setPartStatus, sellerNext, STATUS_UZ, balances, profit, audit, buildSea
 import { saveMedia } from "./misc";
 export const seller = newApp();
 
-const NAV: [string, string][] = [["dashboard", "Boshqaruv"], ["products", "Mahsulotlar"], ["inventory", "Ombor"], ["orders", "Buyurtmalar"], ["returns", "Qaytarishlar"], ["reviews", "Sharhlar"], ["promotions", "Promokodlar"], ["finance", "Moliya"], ["payouts", "To'lovlar"], ["store", "Do'kon"]];
+const NAV: [string, string][] = [["dashboard", "Boshqaruv"], ["products", "Mahsulotlar"], ["inventory", "Ombor"], ["orders", "Buyurtmalar"], ["returns", "Qaytarishlar"], ["questions", "Savollar"], ["reviews", "Sharhlar"], ["promotions", "Promokodlar"], ["finance", "Moliya"], ["payouts", "To'lovlar"], ["store", "Do'kon"]];
 const shell = (active: string, body: any) => h`<div class="panel"><nav class="side" aria-label="Seller Center">${NAV.map(([k, t]) => h`<a href="/seller/${k}" class="${k === active ? "on" : ""}">${t}</a>`)}<a href="/support">Yordam</a><a href="/account/settings">Sozlamalar</a></nav><section>${body}</section></div>`;
 type S = NonNullable<Awaited<ReturnType<typeof loadSeller>>>;
 async function guard(c: C): Promise<{ s: S } | Response> {
@@ -51,7 +51,7 @@ seller.get("/seller/products", async (c) => {
   const g = await guard(c); if (g instanceof Response) return g; const s = g.s;
   const ps = (await c.env.DB.prepare("SELECT p.*,c.name_uz cat FROM products p JOIN categories c ON c.id=p.category_id WHERE store_id=? ORDER BY p.id DESC").bind(s.store_id).all<any>()).results;
   const T: Record<string, [string, string]> = { draft: ["Qoralama", "gray"], pending: ["Tekshiruvda", "warn"], active: ["Faol", "ok"], rejected: ["Rad etildi", "bad"], hidden: ["Yashirin", "gray"] };
-  return render(c, { title: "Mahsulotlarim", noindex: true, body: shell("products", h`<div class="row"><h1 style="margin:0">Mahsulotlar</h1><a class="btn right" href="/seller/products/create">+ Mahsulot qo'shish</a></div>${pendingBanner(s)}${ps.length ? h`<div class="tw" style="margin-top:16px"><table><tr><th>Nomi</th><th>Narx</th><th>Qoldiq</th><th>Holat</th><th></th></tr>${ps.map((p) => h`<tr><td><b>${p.title}</b><div class="sm muted">${p.cat} · SKU ${p.sku ?? "—"}</div>${p.reject_reason ? h`<div class="sm" style="color:var(--bad)">Sabab: ${p.reject_reason}</div>` : ""}</td><td>${som(p.price)}</td><td>${p.stock}</td><td><span class="tag ${T[p.status][1]}">${T[p.status][0]}</span></td><td><a class="btn sm ghost" href="/seller/products/${p.id}">Tahrirlash</a></td></tr>`)}</table></div>` : h`<div class="empty"><div class="em">📦</div><h3>Hali mahsulot yo'q</h3><a class="btn" href="/seller/products/create">Birinchi mahsulotni qo'shing</a></div>`}`) });
+  return render(c, { title: "Mahsulotlarim", noindex: true, body: shell("products", h`<div class="row"><h1 style="margin:0">Mahsulotlar</h1><a class="btn ghost sm right" href="/seller/import">CSV yuklash / eksport</a><a class="btn" href="/seller/products/create">+ Mahsulot qo'shish</a></div>${pendingBanner(s)}${ps.length ? h`<div class="tw" style="margin-top:16px"><table><tr><th>Nomi</th><th>Narx</th><th>Qoldiq</th><th>Holat</th><th></th></tr>${ps.map((p) => h`<tr><td><b>${p.title}</b><div class="sm muted">${p.cat} · SKU ${p.sku ?? "—"}</div>${p.reject_reason ? h`<div class="sm" style="color:var(--bad)">Sabab: ${p.reject_reason}</div>` : ""}</td><td>${som(p.price)}</td><td>${p.stock}</td><td><span class="tag ${T[p.status][1]}">${T[p.status][0]}</span></td><td><a class="btn sm ghost" href="/seller/products/${p.id}">Tahrirlash</a></td></tr>`)}</table></div>` : h`<div class="empty"><div class="em">📦</div><h3>Hali mahsulot yo'q</h3><a class="btn" href="/seller/products/create">Birinchi mahsulotni qo'shing</a></div>`}`) });
 });
 async function productForm(c: C, p: any | null, err = "") {
   const cats = (await c.env.DB.prepare("SELECT c.id,c.name_uz,(SELECT name_uz FROM categories x WHERE x.id=c.parent_id) par FROM categories c WHERE active=1 ORDER BY par,c.name_uz").all<any>()).results;
@@ -162,3 +162,45 @@ seller.post("/seller/store", async (c) => {
   await db.prepare("UPDATE stores SET name=?,description=?,logo_media=COALESCE(?,logo_media) WHERE id=?").bind(name, String(fd.get("desc") ?? "").slice(0, 300), m.id ?? null, g.s.store_id).run(); return go(c, "/seller/store", "ok", "Saqlandi");
 });
 seller.post("/seller/store/doc", async (c) => { if (!csrfOk(c)) return c.text("Forbidden", 403); const g = await guard(c); if (g instanceof Response) return g; const fd = await c.req.formData(); const m = await saveMedia(c.env.DB, fd.get("doc"), c.get("user")!.id, true); if (m.error || !m.id) return go(c, "/seller/store", "err", m.error ?? "Fayl tanlang"); await c.env.DB.prepare("INSERT INTO seller_docs(seller_id,kind,media_id) VALUES(?,?,?)").bind(g.s.id, String(fd.get("kind")).slice(0, 20), m.id).run(); return go(c, "/seller/store", "ok", "Hujjat yuklandi"); });
+
+// ───────── Questions from customers ─────────
+seller.get("/seller/questions", async (c) => { const g = await guard(c); if (g instanceof Response) return g;
+  const qs = (await c.env.DB.prepare("SELECT q.id,q.question,q.answer,q.created_at,p.title,u.name FROM product_questions q JOIN products p ON p.id=q.product_id JOIN users u ON u.id=q.user_id WHERE p.store_id=? ORDER BY (q.answer IS NULL) DESC,q.id DESC LIMIT 100").bind(g.s.store_id).all<any>()).results;
+  return render(c, { title: "Savollar", noindex: true, body: shell("questions", h`<h1 style="margin-top:0">Xaridorlar savollari</h1>${qs.length ? qs.map((q) => h`<div class="card" style="margin-bottom:10px"><div class="sm muted">${q.title} · ${q.name ?? "Xaridor"} · ${q.created_at.slice(0, 16)}</div><p><b>${q.question}</b></p>${q.answer ? h`<div class="alert info" style="margin:0">${q.answer}</div>` : h`<form method="post" action="/seller/questions/${q.id}" class="row" style="flex-wrap:wrap"><input name="a" required minlength="2" maxlength="600" placeholder="Javob yozing" style="flex:1;border:1.5px solid var(--line);border-radius:12px;padding:0 14px;height:44px"><button class="btn sm">Javob berish</button></form>`}</div>`) : h`<div class="empty"><div class="em">💬</div><h3>Hozircha savollar yo'q</h3></div>`}`) }); });
+seller.post("/seller/questions/:id", async (c) => { if (!csrfOk(c)) return c.text("Forbidden", 403); const g = await guard(c); if (g instanceof Response) return g; const db = c.env.DB;
+  const q = await db.prepare("SELECT q.id,q.user_id,p.title,p.slug FROM product_questions q JOIN products p ON p.id=q.product_id WHERE q.id=? AND p.store_id=?").bind(int(c.req.param("id")), g.s.store_id).first<any>(); if (!q) return notFound(c);
+  const a = fval(await c.req.parseBody(), "a").slice(0, 600); if (a.length < 2) return go(c, "/seller/questions", "err", "Javob yozing");
+  await db.prepare("UPDATE product_questions SET answer=?,answered_by=?,answered_at=CURRENT_TIMESTAMP WHERE id=?").bind(a, c.get("user")!.id, q.id).run();
+  const { notify } = await import("../lib/shop"); await notify(db, q.user_id, "Savolingizga javob berildi", `${q.title}: ${a.slice(0, 150)}`, { link: `/product/${q.slug}` });
+  return go(c, "/seller/questions", "ok", "Javob yuborildi"); });
+
+// ───────── CSV export / bulk import ─────────
+const csvCell = (v: unknown) => { let t = String(v ?? ""); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; };
+const csvOut = (rows: unknown[][]) => "\uFEFF" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
+function parseCsv(txt: string): string[][] { const rows: string[][] = []; let row: string[] = [], cur = "", q = false; const t = txt.replace(/^\uFEFF/, "");
+  for (let i = 0; i < t.length; i++) { const ch = t[i];
+    if (q) { if (ch === '"') { if (t[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
+    else if (ch === '"') q = true; else if (ch === "," || ch === ";") { row.push(cur); cur = ""; } else if (ch === "\n") { row.push(cur.replace(/\r$/, "")); rows.push(row); row = []; cur = ""; } else cur += ch; }
+  if (cur || row.length) { row.push(cur); rows.push(row); } return rows.filter((r) => r.some((x) => x.trim())); }
+seller.get("/seller/export/products.csv", async (c) => { const g = await guard(c); if (g instanceof Response) return g;
+  const ps = (await c.env.DB.prepare("SELECT p.title,p.sku,p.brand,p.price,p.old_price,p.stock,p.status,p.sold_count,cat.slug cat FROM products p JOIN categories cat ON cat.id=p.category_id WHERE p.store_id=? ORDER BY p.id").bind(g.s.store_id).all<any>()).results;
+  return new Response(csvOut([["title", "category_slug", "price", "old_price", "stock", "brand", "sku", "status", "sold"], ...ps.map((p) => [p.title, p.cat, p.price, p.old_price, p.stock, p.brand, p.sku, p.status, p.sold_count])]), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="mahsulotlar.csv"', "cache-control": "private, no-store" } }); });
+seller.get("/seller/export/orders.csv", async (c) => { const g = await guard(c); if (g instanceof Response) return g;
+  const os = (await c.env.DB.prepare("SELECT o.number,o.created_at,p.status,p.subtotal,p.commission,(SELECT GROUP_CONCAT(title||' x'||qty,'; ') FROM order_items WHERE part_id=p.id) items FROM order_parts p JOIN orders o ON o.id=p.order_id WHERE p.store_id=? ORDER BY p.id DESC LIMIT 5000").bind(g.s.store_id).all<any>()).results;
+  return new Response(csvOut([["order", "date", "status", "subtotal", "commission", "net", "items"], ...os.map((o) => [o.number, o.created_at, o.status, o.subtotal, o.commission, o.subtotal - o.commission, o.items])]), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="buyurtmalar.csv"', "cache-control": "private, no-store" } }); });
+seller.get("/seller/import", async (c) => { const g = await guard(c); if (g instanceof Response) return g;
+  return render(c, { title: "Ommaviy yuklash", noindex: true, body: shell("products", h`<h1 style="margin-top:0">Mahsulotlarni CSV orqali yuklash</h1><div class="card"><p class="sm">Ustunlar: <code>title, category_slug, price, stock, brand, description</code> (birinchi qator sarlavha). Eng ko'pi bilan 100 qator. Mahsulotlar rasmsiz, <b>moderatsiyaga</b> yuboriladi; rasmni keyin har bir mahsulotga qo'shasiz.</p><p class="sm"><a href="/seller/export/products.csv" style="color:var(--v);font-weight:700">Mavjud mahsulotlarni CSV qilib yuklab olish</a> · <a href="/seller/export/orders.csv" style="color:var(--v);font-weight:700">Buyurtmalar CSV</a></p><form method="post" action="/seller/import" enctype="multipart/form-data"><div class="f"><input type="file" name="file" accept=".csv,text/csv" required></div><button class="btn">Yuklash</button></form></div>`) }); });
+seller.post("/seller/import", async (c) => { if (!csrfOk(c)) return c.text("Forbidden", 403); const g = await guard(c); if (g instanceof Response) return g; const db = c.env.DB;
+  const f = (await c.req.parseBody()).file as any; if (!f || typeof f === "string" || f.size > 300_000) return go(c, "/seller/import", "err", "Fayl noto'g'ri yoki 300 KB dan katta");
+  const rows = parseCsv(await f.text()); const head = rows.shift()?.map((x) => x.trim().toLowerCase()) ?? []; const ix = (n: string) => head.indexOf(n);
+  if (ix("title") < 0 || ix("price") < 0 || ix("category_slug") < 0) return go(c, "/seller/import", "err", "Sarlavha qatorida title, category_slug, price ustunlari bo'lishi kerak");
+  const st = g.s.status === "approved" ? "pending" : "draft"; let ok = 0; const bad: string[] = [];
+  for (const [n, r] of rows.slice(0, 100).entries()) {
+    const v = (k: string) => (ix(k) >= 0 ? (r[ix(k)] ?? "").trim() : ""); const price = int(v("price")), stock = Math.max(0, int(v("stock")));
+    const cat = await db.prepare("SELECT id FROM categories WHERE slug=? AND active=1").bind(v("category_slug")).first<any>();
+    if (v("title").length < 3 || price <= 0 || !cat) { bad.push(String(n + 2)); continue; }
+    let slug = slugify(v("title")); if (await db.prepare("SELECT 1 x FROM products WHERE slug=?").bind(slug).first()) slug += "-" + Math.floor(Math.random() * 99999);
+    await db.prepare("INSERT INTO products(store_id,category_id,slug,title,description,brand,price,stock,status,search_text) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(g.s.store_id, cat.id, slug, v("title").slice(0, 140), v("description").slice(0, 3000), v("brand").slice(0, 60) || null, price, stock, st, buildSearchText(v("title"), v("brand") || null, null)).run(); ok++;
+  }
+  await audit(db, c.get("user")!.id, "product.import", "store", g.s.store_id, { ok, bad: bad.length });
+  return go(c, "/seller/products", ok ? "ok" : "err", `${ok} ta mahsulot yuklandi${bad.length ? `; xato qatorlar: ${bad.slice(0, 10).join(", ")}` : ""}`); });
