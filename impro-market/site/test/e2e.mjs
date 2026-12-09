@@ -233,6 +233,11 @@ console.log("\n[13] Telegram bot + AI assistant");
     await sched(); await new Promise((r) => setTimeout(r, 500));
     ok((await ANON.req("/seller/analytics")).status !== 200, "analytics requires seller login");
     ok((await ANON.text("/catalog?stock=1")).r.status === 200, "in-stock filter works");
+    { const t1 = await ANON.text("/catalog/smartfonlar"); ok(t1.r.status === 200 && /<span class="eta">/.test(t1.t) && !/<i class="eta"><\/i>/.test(t1.t), "product cards show delivery date (marker filled)"); ok(/name="sp" value="Kamera\|/.test(t1.t), "category page offers spec facets");
+      const n = async (q) => Number(((await ANON.text("/catalog/smartfonlar" + q)).t.match(/<b>(\d+)<\/b> ta mahsulot/) ?? [])[1]);
+      const all = await n(""), f1 = await n("?sp=Kamera%7C108%20MP"); ok(all > 0 && f1 > 0 && f1 < all, `spec facet narrows results (${all} → ${f1})`);
+      ok((await n('?sp=Bad%22key%7Cx')) === all, "malformed spec key ignored (no SQL injection / 500)"); ok((await ANON.text("/catalog/smartfonlar?sp=%22%29%3B%20DROP%20TABLE%20products%3B--%7Cx")).r.status === 200, "hostile sp value safe"); }
+    { const pg = await ANON.text("/product/samsung-galaxy-a55-5g-8-256-gb"); ok(pg.r.status === 200 && /id="slides"/.test(pg.t) && /data-zoom/.test(pg.t) && /class="etab"/.test(pg.t), "product page has swipe gallery, zoom and delivery date"); }
     const bk = await A.req("/admin/backup", { method: "POST", form: {} }); const bj = bk.status === 200 ? JSON.parse(await bk.text()) : null; ok(bj && Array.isArray(bj.products) && !JSON.stringify(bj).includes("password_hash"), "admin backup JSON without secrets");
     ok((await S.req("/admin/backup", { method: "POST", form: {} })).status !== 200, "backup forbidden to non-admin");
   }

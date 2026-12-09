@@ -219,3 +219,18 @@ export async function notifySellers(db: D1Database, orderId: number, number: str
     await notify(db, p.user_id, `Yangi buyurtma ${number}`, `${items.map((i) => `${i.title} × ${i.qty}`).join(", ")} — ${p.subtotal.toLocaleString("ru-RU")} so'm`, { buttons: [[{ text: "📦 Yig'ishni boshlash", cb: `sp:${p.id}:packing` }], [{ text: "Buyurtmani ochish", web: `/seller/orders/${p.id}` }]] });
   }
 }
+
+const MON = ["yan", "fev", "mar", "apr", "may", "iyn", "iyl", "avg", "sen", "okt", "noy", "dek"];
+/** "1-2" kun -> "Ertaga" yoki "12–14 dek" (Toshkent vaqti, UTC+5). Taxminiy, buyurtma berilgan kundan hisoblanadi. */
+export function etaRange(eta: string | null | undefined, now = new Date()): string {
+  const m = /^(\d+)\s*[-–]\s*(\d+)$/.exec(String(eta ?? "").trim()) ?? /^(\d+)$/.exec(String(eta ?? "").trim());
+  if (!m) return "2–5 kun";
+  const lo = Math.max(1, parseInt(m[1], 10)), hi = Math.max(lo, parseInt(m[2] ?? m[1], 10));
+  if (hi > 30) return `${lo}–${hi} kun`;
+  if (lo === 1 && hi === 1) return "Ertaga";
+  const base = now.getTime() + 5 * 3600_000, day = 86400_000;
+  const a = new Date(base + lo * day), b = new Date(base + hi * day);
+  const da = a.getUTCDate(), db = b.getUTCDate(), ma = MON[a.getUTCMonth()], mb = MON[b.getUTCMonth()];
+  if (lo === hi) return `${da} ${ma}`;
+  return a.getUTCMonth() === b.getUTCMonth() ? `${da}–${db} ${mb}` : `${da} ${ma} – ${db} ${mb}`;
+}

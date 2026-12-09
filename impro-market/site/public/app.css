@@ -510,3 +510,64 @@ a.muted,.buy a{min-height:24px}
 .pc .lowst{color:#B3410F}.buy a[href^="/store"],.f a,a.lnk{color:#5444d4}
 html[data-d="7"] .pc .br{font-size:11.5px}
 .pd{align-items:start}
+
+/* v17: seller image previews */
+.imgprev{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:13px;color:var(--muted)}.imgprev img{width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid #e8e9ef;background:#fff}
+
+/* v18: swipe gallery, dots, lightbox */
+.gal .main{position:relative}
+.gal .slides{display:flex;width:100%;height:100%;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;cursor:zoom-in}
+.gal .slides::-webkit-scrollbar{display:none}
+.gal .slides img{flex:0 0 100%;width:100%;height:100%;scroll-snap-align:start;scroll-snap-stop:always;object-fit:contain;background:#fff}
+.gal .main .gdots{position:absolute;left:0;right:0;bottom:12px;display:flex;justify-content:center;gap:6px;pointer-events:none}
+.gal .main .gdots i{width:7px;height:7px;border-radius:50%;background:rgba(23,25,35,.25);transition:width .2s,background .2s}
+.gal .main .gdots i.on{width:20px;border-radius:4px;background:#6D5CE7}
+.zoomb{position:absolute;right:12px;top:12px;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.92);color:#171923;box-shadow:0 2px 10px rgba(23,25,35,.14);display:grid;place-items:center;cursor:pointer}
+.zoomb svg{width:20px;height:20px}
+.etab{color:#171923;font-weight:800}
+@media(max-width:700px){.pd .thumbs{display:none}}
+.lb{position:fixed;inset:0;z-index:1000;background:rgba(15,16,24,.96);display:none;align-items:center;justify-content:center}
+.lb.on{display:flex}
+html.lbo{overflow:hidden}
+.lbs{display:flex;width:100%;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;touch-action:pan-x pinch-zoom}
+.lbs::-webkit-scrollbar{display:none}
+.lbs img{flex:0 0 100%;width:100%;height:100%;object-fit:contain;scroll-snap-align:center;scroll-snap-stop:always;padding:56px 0 48px;box-sizing:border-box}
+.lbx{position:absolute;top:max(12px,env(safe-area-inset-top));right:12px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.16);color:#fff;font-size:30px;line-height:1;cursor:pointer;z-index:2}
+.lbp,.lbq{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:48px;border-radius:50%;border:0;background:rgba(255,255,255,.16);color:#fff;font-size:34px;line-height:1;cursor:pointer;z-index:2}
+.lbp{left:14px}.lbq{right:14px}
+@media(max-width:700px){.lbp,.lbq{display:none}}
+.lbn{position:absolute;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));text-align:center;color:#fff;font-weight:700;font-size:14px;pointer-events:none}
+/* v18b: light lightbox (product photos sit on white) */
+.lb{background:#fff}
+.lbx,.lbp,.lbq{background:rgba(23,25,35,.08);color:#171923}
+.lbn{color:#171923}
+
+/* v19: spec facets, filter bottom-sheet (mobile), card ETA */
+.fchips{display:flex;flex-wrap:wrap;gap:8px}
+.fc{display:inline-flex;cursor:pointer}
+.fc input{position:absolute;opacity:0;width:1px;height:1px}
+.fc span{display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border:1px solid #E8E9EF;border-radius:999px;background:#fff;font-weight:600;font-size:14px;color:#171923;transition:background .15s,border-color .15s,color .15s}
+.fc input:checked+span{background:#171923;border-color:#171923;color:#fff}
+.fc input:focus-visible+span{outline:2px solid #6D5CE7;outline-offset:2px}
+.fhd{display:none}
+.pc .eta{display:flex;align-items:center;gap:5px;margin-top:4px;font-size:12px;font-weight:600;color:#666A7E}
+.pc .eta svg{width:14px;height:14px;color:#6D5CE7;flex:none}
+i.eta:empty{display:none}
+@media(max-width:959px){
+ details.fp[open]::before{content:"";position:fixed;inset:0;background:rgba(23,25,35,.5);z-index:900}
+ details.fp[open] .fbody{position:fixed;left:0;right:0;bottom:0;z-index:901;max-height:86vh;overflow-y:auto;background:#fff;border-radius:24px 24px 0 0;padding:0 18px 0;box-shadow:0 -10px 40px rgba(23,25,35,.2);overscroll-behavior:contain}
+ .fhd{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:#fff;padding:16px 0 12px;z-index:1;font-size:18px}
+ .fcl{width:40px;height:40px;border-radius:50%;border:0;background:#F5F5FA;font-size:26px;line-height:1;cursor:pointer;color:#171923}
+ details.fp[open] .fbody>.row:last-child{position:sticky;bottom:0;background:#fff;padding:12px 0 calc(12px + env(safe-area-inset-bottom));border-top:1px solid #E8E9EF;margin-top:12px}
+}
+/* v19b: sheet above bottom nav; price inputs side by side */
+@media(max-width:959px){
+ details.fp[open]::before{z-index:2000}
+ details.fp[open] .fbody{z-index:2001}
+ .fbody .f>.row{flex-wrap:nowrap;gap:10px}.fbody .f>.row input{flex:1 1 0;min-width:0}
+}
+/* v19c: lift the sheet out of main's isolated stacking context while open */
+html.lbo main.wrap{isolation:auto}
+@media(max-width:959px){html[data-d="7"] details.fp[open] .fbody{border:0;border-radius:24px 24px 0 0;padding:0 18px}html[data-d="7"] details.fp[open]{background:transparent}}
+@media(max-width:959px){details.fp[open] .fbody>.row:last-child .btn{flex:1 1 0;justify-content:center}}
+.fbody .f>.row{flex-wrap:nowrap;gap:10px}.fbody .f>.row input{flex:1 1 0;min-width:0}

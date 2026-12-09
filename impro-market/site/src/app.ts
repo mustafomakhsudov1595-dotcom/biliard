@@ -2,8 +2,9 @@ import { Hono, type Context } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import type { Env, Vars } from "./lib/types";
 import { currentUser, randToken, sameOrigin } from "./lib/auth";
-import { layout, type Page, type Ctx } from "./views/layout";
-import { h, raw } from "./lib/h";
+import { layout, IC, type Page, type Ctx } from "./views/layout";
+import { etaRange } from "./lib/shop";
+import { h, raw, type Raw } from "./lib/h";
 import { can } from "./lib/rbac";
 export type C = Context<{ Bindings: Env; Variables: Vars }>;
 export const newApp = () => new Hono<{ Bindings: Env; Variables: Vars }>();
@@ -31,6 +32,8 @@ async function demoOn(db: D1Database) {
 }
 export const bustDemo = () => { demoCache = null; };
 const PUBLIC_CACHEABLE = /^\/(catalog|product\/|store\/|legal\/|credits)|^\/$/;
+let zoneCache: { at: number; v: Map<string, string> } | null = null;
+async function zoneEta(db: D1Database, region: string) { if (!zoneCache || Date.now() - zoneCache.at > 300_000) { const r = await db.prepare("SELECT region,eta_days FROM delivery_zones").all<{ region: string; eta_days: string }>(); zoneCache = { at: Date.now(), v: new Map(r.results.map((z) => [z.region, z.eta_days])) }; } return zoneCache.v.get(region) ?? zoneCache.v.get("Toshkent shahri") ?? "2-5"; }
 export async function render(c: C, p: Page, status: 200 | 400 | 403 | 404 | 500 = 200) {
   const db = c.env.DB; const u = c.get("user");
   // Cart/favourite counters are hydrated by JS (/api/me) so no per-page DB queries are needed here.
@@ -39,6 +42,7 @@ export async function render(c: C, p: Page, status: 200 | 400 | 403 | 404 | 500 
   let flash: Ctx["flash"] = null; const f = getCookie(c, "im_f");
   if (f) { try { const [t, ...m] = decodeURIComponent(f).split("|"); flash = { t, m: m.join("|") }; } catch {} deleteCookie(c, "im_f", { path: "/" }); }
   const url = new URL(c.req.url);
+  if (typeof p.body !== "string" && p.body.s.includes('<i class="eta"></i>')) { const eta = await zoneEta(db, getCookie(c, "region") ?? "Toshkent shahri"); p = { ...p, body: raw((p.body as Raw).s.replaceAll('<i class="eta"></i>', `<span class="eta">${IC.truck}<span>${etaRange(eta)}</span></span>`)) }; }
   const x: Ctx = { v: { user: u, cart: c.get("cart"), lang: c.get("lang") }, path: url.pathname + (url.search.length < 80 ? "" : ""), origin: url.origin, cats: all.filter((c: any) => !c.parent_id) as any, subs: all.filter((c: any) => c.parent_id) as any, cartCount: cc.n, favCount: fc.n, demo, flash };
   const cacheable = status === 200 && c.req.method === "GET" && !u && !flash && PUBLIC_CACHEABLE.test(new URL(c.req.url).pathname);
   c.header("cache-control", cacheable ? "private, max-age=20" : "private, no-store"); if (cacheable) c.header("vary", "cookie");

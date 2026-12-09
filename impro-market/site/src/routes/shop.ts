@@ -3,7 +3,7 @@ import { e, som, slugify, type Raw } from "../lib/h";
 import { productCard, stars, IC } from "../views/layout";
 import { catIcon } from "../views/icons";
 import { norm, expand, dist } from "../lib/search";
-import { quote, createOrder, cartLines, STATUS_UZ, CUST_MSG, PART_FLOW, expireOrders, setting, notify } from "../lib/shop";
+import { etaRange, quote, createOrder, cartLines, STATUS_UZ, CUST_MSG, PART_FLOW, expireOrders, setting, notify } from "../lib/shop";
 import { hashPassword, verifyPassword, validPhone, normPhone } from "../lib/auth";
 import { getCookie, setCookie } from "hono/cookie";
 export const shop = newApp();
@@ -20,7 +20,14 @@ const rail = (items: any[], favs: Set<number>, lang: string) => h`<div class="ra
 const emptyBox = (em: string, t: string, d: string, link = "/catalog", lt = "Katalogga o'tish") => h`<div class="empty"><div class="em">${em}</div><h3>${t}</h3><p>${d}</p><a class="btn" href="${link}">${lt}</a></div>`;
 
 // ───────── Listing engine (catalog, category, search, store) ─────────
-interface Q { catIds?: number[]; q?: string; brand?: string; min?: number; max?: number; rating?: number; stock?: boolean; sort?: string; page?: number; storeId?: number; }
+interface Q { sp?: [string, string][]; catIds?: number[]; q?: string; brand?: string; min?: number; max?: number; rating?: number; stock?: boolean; sort?: string; page?: number; storeId?: number; }
+interface Facet { key: string; values: string[]; }
+function buildFacets(rows: { k: string; v: string; n: number }[], sel: [string, string][]): Facet[] {
+  const m = new Map<string, { v: string; n: number }[]>(); for (const r of rows) m.set(r.k, [...(m.get(r.k) ?? []), { v: r.v, n: r.n }]);
+  const out: { key: string; cover: number; values: string[] }[] = [];
+  for (const [key, vs] of m) { if (vs.length < 2 || vs.length > 24) continue; vs.sort((x, y) => y.n - x.n || x.v.localeCompare(y.v, "uz", { numeric: true })); const top = vs.slice(0, 10).map((x) => x.v); for (const [k, v] of sel) if (k === key && !top.includes(v)) top.push(v); out.push({ key, cover: vs.reduce((t, x) => t + x.n, 0), values: top }); }
+  return out.sort((a, b) => b.cover - a.cover).slice(0, 5).map(({ key, values }) => ({ key, values }));
+}
 async function list(db: D1Database, f: Q) {
   const w: string[] = []; const a: unknown[] = [];
   if (f.catIds?.length) { w.push(`p.category_id IN (${f.catIds.map(() => "?").join(",")})`); a.push(...f.catIds); }
@@ -30,6 +37,8 @@ async function list(db: D1Database, f: Q) {
   if (f.max) { w.push("p.price<=?"); a.push(f.max); }
   if (f.rating) { w.push("p.rating_avg>=? AND p.rating_count>0"); a.push(f.rating); }
   if (f.stock) w.push("p.stock>0");
+  const wBase = w.slice(); const aBase = a.slice();
+  if (f.catIds?.length && f.sp?.length) { const g = new Map<string, string[]>(); for (const [k, v] of f.sp) g.set(k, [...(g.get(k) ?? []), v]); for (const [k, vs] of g) { w.push(`CAST(json_extract(p.specs,?) AS TEXT) IN (${vs.map(() => "?").join(",")})`); a.push(`$."${k}"`, ...vs); } }
   if (f.q) for (const t of norm(f.q).split(" ").filter(Boolean).slice(0, 6)) { const ex = expand(t); w.push("(" + ex.map(() => "p.search_text LIKE ?").join(" OR ") + " OR p.category_id IN (SELECT id FROM categories WHERE replace(lower(name_uz),'''','') LIKE ? OR parent_id IN (SELECT id FROM categories WHERE replace(lower(name_uz),'''','') LIKE ?)))"); const cl = `%${t.replace(/[%_]/g, "")}%`; a.push(...ex.map((x) => `%${x.replace(/[%_]/g, "")}%`), cl, cl); }
   const where = w.length ? " AND " + w.join(" AND ") : "";
   const order = { price_asc: "p.price ASC", price_desc: "p.price DESC", new: "p.created_at DESC,p.id DESC", rating: "p.rating_avg DESC,p.rating_count DESC", popular: "p.sold_count DESC,p.rating_count DESC" }[f.sort ?? ""] ?? "p.sold_count DESC,p.id DESC";
@@ -40,26 +49,31 @@ async function list(db: D1Database, f: Q) {
     db.prepare(`SELECT DISTINCT brand FROM (${PRODUCT_SQL}${where.replace(/ AND p\.brand=\?/, "")}) WHERE brand IS NOT NULL ORDER BY brand`).bind(...(f.brand ? a.filter((x) => x !== f.brand) : a)).all<{ brand: string }>(),
   ]);
   const total = tr!.n; const items = ir.results; const brands = br.results.map((r) => r.brand);
-  return { items, total, brands, pages: Math.max(1, Math.ceil(total / PAGE)), page };
+  let facets: Facet[] = [];
+  if (f.catIds?.length && !f.q) { try { const wb = wBase.length ? " AND " + wBase.join(" AND ") : ""; const fr = await db.prepare(`SELECT je.key k, CAST(je.value AS TEXT) v, COUNT(*) n FROM (SELECT specs FROM (${PRODUCT_SQL}${wb}) WHERE specs IS NOT NULL AND json_valid(specs)) q, json_each(q.specs) je WHERE je.type IN ('text','integer','real') AND length(CAST(je.value AS TEXT)) BETWEEN 1 AND 24 AND length(je.key)<=40 AND instr(je.key,'"')=0 GROUP BY k,v`).bind(...aBase).all<{ k: string; v: string; n: number }>(); facets = buildFacets(fr.results, f.sp ?? []); } catch { facets = []; } }
+  return { items, total, brands, facets, pages: Math.max(1, Math.ceil(total / PAGE)), page };
 }
-function filtersUI(url: URL, brands: string[], base: string, withQ = false, total = 0) {
+function filtersUI(url: URL, brands: string[], base: string, withQ = false, total = 0, facets: Facet[] = []) {
   const p = url.searchParams; const sel = (k: string, v: string) => (p.get(k) === v ? "selected" : "");
   const keep = (skip: string[]) => ["q", "brand", "min", "max", "rating", "stock", "sort"].filter((k) => !skip.includes(k) && p.get(k)).map((k) => h`<input type="hidden" name="${k}" value="${p.get(k)}">`);
   const lnk = (mod: Record<string, string | null>) => { const u = new URL(url); u.searchParams.delete("page"); for (const [k, v] of Object.entries(mod)) { if (v == null || v === "") u.searchParams.delete(k); else u.searchParams.set(k, v); } return u.pathname + u.search; };
   const SORTS: [string, string][] = [["", "Mashhur"], ["price_asc", "Arzonroq"], ["price_desc", "Qimmatroq"], ["new", "Yangi"], ["rating", "Reyting"]]; const cs = p.get("sort") ?? "";
   const act: [string, string][] = []; if (p.get("brand")) act.push([p.get("brand")!, lnk({ brand: null })]); if (p.get("min") || p.get("max")) act.push([`${p.get("min") || "0"} – ${p.get("max") || "∞"} so'm`, lnk({ min: null, max: null })]); if (p.get("rating")) act.push([`${p.get("rating")}★+`, lnk({ rating: null })]); if (p.get("stock") === "1") act.push(["Mavjud", lnk({ stock: null })]);
+  const spSel = new Set(p.getAll("sp")); const spOff = (pair: string) => { const u = new URL(url); u.searchParams.delete("page"); const rest = u.searchParams.getAll("sp").filter((x) => x !== pair); u.searchParams.delete("sp"); for (const x of rest) u.searchParams.append("sp", x); return u.pathname + u.search; };
+  if (facets.length) for (const fc of facets) for (const v of fc.values) if (spSel.has(`${fc.key}|${v}`)) act.push([`${fc.key}: ${v}`, spOff(`${fc.key}|${v}`)]);
   const bar = h`<div class="toolbar"><div class="srt" role="tablist" aria-label="Saralash"><span class="cnt"><b>${total}</b> ta mahsulot</span>${SORTS.map(([k, t]) => h`<a class="chip ${cs === k ? "on" : ""}" href="${lnk({ sort: k || null })}">${t}</a>`)}</div>${act.length ? h`<div class="act-f">${act.map(([t, hr]) => h`<a class="chip fx" href="${hr}">${t} <i aria-hidden="true">×</i></a>`)}<a class="chip clr" href="${lnk({ brand: null, min: null, max: null, rating: null, stock: null })}">Hammasini tozalash</a></div>` : ""}</div>`;
-  const active = ["brand", "min", "max", "rating", "stock"].filter((k) => p.get(k)).length;
-  const panel = h`<details class="fp" open><summary>${IC.menu} Filtrlar${active ? h` <span class="tag">${active}</span>` : ""}</summary><form class="fbody" method="get" action="${base}">${keep(["brand", "min", "max", "rating", "stock"])}
+  const active = ["brand", "min", "max", "rating", "stock"].filter((k) => p.get(k)).length + (facets.length ? p.getAll("sp").length : 0);
+  const panel = h`<details class="fp" open><summary>${IC.menu} Filtrlar${active ? h` <span class="tag">${active}</span>` : ""}</summary><form class="fbody" method="get" action="${base}"><div class="fhd"><b>Filtrlar</b><button type="button" class="fcl" aria-label="Yopish">×</button></div>${keep(["brand", "min", "max", "rating", "stock"])}
    <div class="f"><label>Narx, so'm</label><div class="row"><input name="min" inputmode="numeric" placeholder="dan" value="${p.get("min") ?? ""}"><input name="max" inputmode="numeric" placeholder="gacha" value="${p.get("max") ?? ""}"></div></div>
    ${brands.length ? h`<div class="f"><label>Brend</label><select name="brand"><option value="">Hammasi</option>${brands.map((b) => h`<option ${p.get("brand") === b ? "selected" : ""}>${b}</option>`)}</select></div>` : ""}
    <div class="f"><label>Reyting</label><select name="rating"><option value="">Istalgan</option><option value="4" ${sel("rating", "4")}>4★ va yuqori</option><option value="3" ${sel("rating", "3")}>3★ va yuqori</option></select></div>
+   ${facets.map((fc) => h`<div class="f"><label>${fc.key}</label><div class="fchips">${fc.values.map((v) => h`<label class="fc"><input type="checkbox" name="sp" value="${fc.key + "|" + v}" ${spSel.has(`${fc.key}|${v}`) ? "checked" : ""}><span>${v}</span></label>`)}</div></div>`)}
    <label class="row" style="gap:8px;margin:6px 0"><input type="checkbox" name="stock" value="1" ${p.get("stock") === "1" ? "checked" : ""}> Faqat mavjudlari</label>
    <div class="row"><button class="btn grow">Qo'llash</button><a class="btn ghost" href="${base}${withQ ? "?q=" + encodeURIComponent(p.get("q") ?? "") : ""}">Tozalash</a></div></form></details>`;
   return { bar, panel };
 }
 const pager = (url: URL, page: number, pages: number) => { if (pages <= 1) return ""; const mk = (n: number) => { const u = new URL(url); u.searchParams.set("page", String(n)); return u.pathname + u.search; }; const nums = [...new Set([1, page - 1, page, page + 1, pages])].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b); return h`<nav class="pager" aria-label="Sahifalar">${page > 1 ? h`<a href="${mk(page - 1)}">←</a>` : ""}${nums.map((n) => (n === page ? h`<span class="cur" aria-current="page">${n}</span>` : h`<a href="${mk(n)}">${n}</a>`))}${page < pages ? h`<a href="${mk(page + 1)}">→</a>` : ""}</nav>`; };
-const readF = (url: URL): Q => { const p = url.searchParams; return { brand: p.get("brand") || undefined, min: int(p.get("min")) || undefined, max: int(p.get("max")) || undefined, rating: int(p.get("rating")) || undefined, stock: p.get("stock") === "1", sort: p.get("sort") || undefined, page: int(p.get("page"), 1) }; };
+const readF = (url: URL): Q => { const p = url.searchParams; const sp: [string, string][] = []; for (const x of p.getAll("sp").slice(0, 12)) { const i = x.indexOf("|"); if (i < 1) continue; const k = x.slice(0, i), v = x.slice(i + 1); if (k.length > 40 || v.length > 24 || !v || /["\\\u0000-\u001f]/.test(k)) continue; sp.push([k, v]); } return { sp, brand: p.get("brand") || undefined, min: int(p.get("min")) || undefined, max: int(p.get("max")) || undefined, rating: int(p.get("rating")) || undefined, stock: p.get("stock") === "1", sort: p.get("sort") || undefined, page: int(p.get("page"), 1) }; };
 
 // ───────── Home ─────────
 const MEMO = new Map<string, { at: number; v: any }>();
@@ -96,7 +110,7 @@ async function catalogPage(c: C, slug?: string) {
   if (slug) { cat = await db.prepare("SELECT * FROM categories WHERE slug=? AND active=1").bind(slug).first(); if (!cat) return notFound(c); kids = (await db.prepare("SELECT * FROM categories WHERE parent_id=? AND active=1 ORDER BY sort").bind(cat.id).all()).results; if (cat.parent_id) parent = await db.prepare("SELECT * FROM categories WHERE id=?").bind(cat.parent_id).first(); }
   const ids = cat ? [cat.id, ...kids.map((k: any) => k.id)] : undefined;
   const r = await list(db, { ...readF(url), catIds: ids }); const favs = await favSet(c);
-  const base = slug ? `/catalog/${slug}` : "/catalog"; const fu = filtersUI(url, r.brands, base, false, r.total);
+  const base = slug ? `/catalog/${slug}` : "/catalog"; const fu = filtersUI(url, r.brands, base, false, r.total, r.facets);
   const nm = (k: any) => (lang === "ru" && k.name_ru) || (lang === "en" && k.name_en) || k.name_uz;
   const roots = slug ? [] : (await topCats(db)); const origin = url.origin;
   return render(c, { title: cat ? nm(cat) : "Katalog", active: "catalog", canonical: origin + base + (r.page > 1 ? `?page=${r.page}` : ""), desc: cat ? `${nm(cat)} — IMPRO MARKET katalogi. ${r.total} ta mahsulot.` : "IMPRO MARKET mahsulotlar katalogi",
@@ -169,7 +183,7 @@ shop.get("/product/:slug", async (c) => {
       { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "Bosh sahifa", item: origin + "/" }, { "@type": "ListItem", position: 2, name: p.cat_name, item: `${origin}/catalog/${p.cat_slug}` }, { "@type": "ListItem", position: 3, name: title, item: `${origin}/product/${p.slug}` }] }],
     buybar: p.stock > 0 ? h`<div class="buybar"><div class="p"><b>${som(p.price)}</b>${disc ? h`<s>${som(p.old_price)}</s>` : ""}</div><button class="btn" type="button" data-add="${p.id}" data-qty="1">${IC.cart} Savatga</button></div>` : undefined,
     body: h`<p class="crumbs"><a href="/">Bosh sahifa</a> / <a href="/catalog/${p.cat_slug}">${p.cat_name}</a> / ${title}</p>
-    <div class="pd"><div class="gal"><div class="main"><img id="mainImg" src="${images[0]}" alt="${title}" width="600" height="600" fetchpriority="high"></div>${images[0]?.startsWith("/img/p/") ? h`<p class="sm muted" style="margin:6px 0 0">Rasm: Wikimedia Commons, <a href="/credits" style="text-decoration:underline">mualliflar</a></p>` : ""}${images.length > 1 ? h`<div class="thumbs">${images.map((i, n) => h`<img src="${i}" data-thumb="${i}" class="${n ? "" : "on"}" alt="Rasm ${n + 1}" loading="lazy" width="64" height="64">`)}</div>` : ""}</div>
+    <div class="pd"><div class="gal"><div class="main"><div class="slides" id="slides" aria-label="Mahsulot rasmlari">${images.map((i, n) => h`<img src="${i}" data-slide="${n}" alt="${title}${images.length > 1 ? " — " + (n + 1) + "/" + images.length : ""}" width="600" height="600" ${n ? raw('loading="lazy"') : raw('fetchpriority="high"')}>`)}</div>${images.length > 1 ? h`<div class="gdots" aria-hidden="true">${images.map((_, n) => h`<i class="${n ? "" : "on"}"></i>`)}</div>` : ""}<button class="zoomb" type="button" data-zoom aria-label="Rasmni kattalashtirish">${IC.search}</button></div>${images[0]?.startsWith("/img/p/") ? h`<p class="sm muted" style="margin:6px 0 0">Rasm: Wikimedia Commons, <a href="/credits" style="text-decoration:underline">mualliflar</a></p>` : ""}${images.length > 1 ? h`<div class="thumbs">${images.map((i, n) => h`<img src="${i}" data-thumb="${n}" class="${n ? "" : "on"}" alt="Rasm ${n + 1}" loading="lazy" width="64" height="64">`)}</div>` : ""}</div>
     <div class="info">${p.brand ? h`<span class="tag" style="margin-bottom:8px">${p.brand}</span>` : ""}<h1>${title}</h1><div class="meta">${p.rating_count ? h`${stars(p.rating_avg)} <b>${p.rating_avg.toFixed(1)}</b><span class="muted">${p.rating_count} ta sharh</span>` : h`<span class="muted">Hali sharhlar yo'q</span>`}<span class="muted">SKU: ${p.sku ?? p.id}</span>${p.warranty_months ? h`<span class="tag ok">Kafolat ${p.warranty_months} oy</span>` : ""}</div>
      <p style="white-space:pre-line;margin:16px 0">${p.description ?? ""}</p>
      ${Object.keys(specs).length ? h`<h3>Texnik xususiyatlar</h3><dl class="specs" style="margin:0">${Object.entries(specs).map(([k, v]) => h`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>` : ""}</div>
@@ -177,7 +191,7 @@ shop.get("/product/:slug", async (c) => {
      <p class="sm" style="margin:12px 0 16px">${p.stock > 0 ? (p.stock <= 5 ? h`<span class="tag warn">Omborda ${p.stock} dona qoldi</span>` : h`<span class="tag ok">Omborda bor</span>`) : h`<span class="tag gray">Omborda yo'q</span>`}</p>
      ${p.stock > 0 ? h`<form method="post" action="/cart/add" class="col" style="gap:12px"><input type="hidden" name="id" value="${p.id}"><div class="qty"><button type="button" data-qty-step="-1" aria-label="Kamaytirish">−</button><input name="qty" value="1" min="1" max="${p.stock}" inputmode="numeric" aria-label="Soni"><button type="button" data-qty-step="1" aria-label="Oshirish">+</button></div>
       <button class="btn block" type="button" data-add="${p.id}" data-qty="1">${IC.cart} Savatga qo'shish</button><button class="btn alt block" name="buy" value="1">Hozir xarid qilish</button></form>` : h`<button class="btn block off" disabled>Omborda yo'q</button>`}
-     <ul class="tr3"><li>${IC.truck}<span>Yetkazib berish<small>${reg}: ${zone ? som(zone.fee) + " · " : ""}${zone?.eta_days ?? "2-5"} kun</small></span></li><li>${IC.undo}<span>Qaytarish<small>14 kun ichida</small></span></li></ul>
+     <ul class="tr3"><li>${IC.truck}<span>Yetkazib berish<small>${reg}: ${zone ? som(zone.fee) + " · " : ""}<b class="etab">${etaRange(zone?.eta_days)}</b></small></span></li><li>${IC.undo}<span>Qaytarish<small>14 kun ichida</small></span></li></ul>
      <button class="btn ghost sm block" type="button" data-share="${title}" style="margin-top:12px">↗ Ulashish</button>
      <div class="row" style="margin-top:12px"><button class="btn ghost sm grow" type="button" data-fav="${p.id}">${IC.heart} Sevimli</button><form method="post" action="/compare/toggle" class="grow"><input type="hidden" name="id" value="${p.id}"><button class="btn ghost sm block">${cmp ? "✓ Taqqoslashda" : "⇄ Taqqoslash"}</button></form></div></div>
      <div class="card s" style="margin-top:12px"><div class="sm muted">Sotuvchi</div><h3 style="margin:2px 0 6px"><a href="/store/${p.store_slug}" style="color:#5444d4">${p.store_name}</a></h3>${p.verified_at ? h`<span class="verified">✔ Tasdiqlangan sotuvchi</span><div class="sm muted">Hujjatlari ${p.verified_at.slice(0, 10)} sanada tekshirilgan</div>` : h`<span class="tag gray">Hujjat tekshiruvi jarayonida</span>`}</div></aside></div>
