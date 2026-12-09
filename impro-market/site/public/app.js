@@ -75,7 +75,7 @@ $$("input[type=file][data-img]").forEach(inp=>{const prev=inp.parentElement.quer
   catch{if(prev)prev.textContent=""}finally{inp.disabled=false}})});
 
 // product gallery: swipe (scroll-snap) + dots + thumbs sync + fullscreen lightbox
-{const sl=$("#slides");if(sl){const imgs=$$("img",sl),dots=$$(".gdots i"),th=$$("[data-thumb]");let cur=0;
+{const sl=$("#slides");if(sl){const imgs=$$("img",sl),dots=$$(".gdots i"),th=$$("[data-thumb]");let cur=0;imgs.forEach(im=>{const f=()=>{if(im.naturalWidth&&im.naturalWidth/im.naturalHeight>1.2)im.classList.add("wide")};if(im.complete)f();else im.addEventListener("load",f,{once:true})});
  const idx=()=>Math.max(0,Math.min(imgs.length-1,Math.round(sl.scrollLeft/Math.max(1,sl.clientWidth))));
  const sync=i=>{if(i===cur)return;cur=i;dots.forEach((d,n)=>d.classList.toggle("on",n===i));th.forEach((t,n)=>t.classList.toggle("on",n===i))};
  let st;sl.addEventListener("scroll",()=>{clearTimeout(st);st=setTimeout(()=>sync(idx()),40)},{passive:true});

@@ -586,3 +586,21 @@ a[style*="color:var(--v)"]{color:#5A48D9!important}
 @media(min-width:960px) and (max-width:1279px){.catbar .wrap>a.k:nth-child(8){display:none}}
 @media(min-width:960px) and (max-width:1199px){.catbar .wrap>a.k:nth-child(7){display:none}}
 @media(min-width:960px) and (max-width:1099px){.catbar .wrap>a.k:nth-child(n+5):nth-child(-n+8){display:none}}
+/* v22: product page columns must stretch to the full container width on phones */
+.pd{align-items:stretch}
+.pd>.gal,.pd>.buy,.pd>.info{width:100%;min-width:0;box-sizing:border-box}
+@media(min-width:960px){.pd{align-items:start}.pd>.gal,.pd>.buy,.pd>.info{width:auto}}
+/* v22b: wide photos fill the gallery frame; square/portrait photos stay fully visible */
+.gal .slides img{object-fit:contain!important}
+.gal .slides img.wide{object-fit:cover!important}
+/* v22c: buy-card price row — price and old price aligned, wrapping cleanly */
+.buy .pr{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;font-size:clamp(26px,7.4vw,34px)}
+.buy .pr .old{display:inline;margin:0;font-size:15px;font-weight:600;color:#666A7E}
+/* v23: phone order = gallery -> title -> buy box -> description/specs */
+@media(max-width:959px){
+ .pd>.info{display:contents}
+ .pd .info>.ttl{order:2}
+ .pd>.buy{order:3}
+ .pd .info>:not(.ttl){order:4}
+ .pd .info>p{margin:0}
+}
