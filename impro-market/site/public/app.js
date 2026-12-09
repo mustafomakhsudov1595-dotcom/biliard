@@ -92,4 +92,13 @@ $$("input[type=file][data-img]").forEach(inp=>{const prev=inp.parentElement.quer
  document.addEventListener("keydown",e=>{if(!lb||!lb.classList.contains("on"))return;if(e.key==="Escape")close();else if(e.key==="ArrowRight")lbs.scrollBy({left:lbs.clientWidth,behavior:"smooth"});else if(e.key==="ArrowLeft")lbs.scrollBy({left:-lbs.clientWidth,behavior:"smooth"});else if(e.key==="Tab"){const f=[...lb.querySelectorAll("button")];if(!f.length)return;const a=document.activeElement;if(e.shiftKey&&a===f[0]){e.preventDefault();f[f.length-1].focus()}else if(!e.shiftKey&&a===f[f.length-1]){e.preventDefault();f[0].focus()}}});
  sl.addEventListener("click",e=>{if(e.target.closest("img"))open(idx())});
  const zb=$("[data-zoom]");if(zb)zb.addEventListener("click",()=>open(idx()))}}
+
+// Telegram Mini App integration: only when opened inside Telegram (the site works the same in any browser)
+(()=>{const inTg=/tgWebApp(Data|Version|Platform)/.test(location.hash+location.search)||!!window.TelegramWebviewProxy||(()=>{try{return sessionStorage.getItem("im_tg")==="1"}catch{return false}})();if(!inTg)return;
+ try{sessionStorage.setItem("im_tg","1")}catch{}
+ const s=document.createElement("script");s.src="https://telegram.org/js/telegram-web-app.js";s.async=true;
+ s.onload=()=>{const W=window.Telegram&&window.Telegram.WebApp;if(!W)return;document.documentElement.classList.add("tg");
+  try{W.ready();W.expand();if(W.setHeaderColor)W.setHeaderColor("#ffffff");if(W.setBackgroundColor)W.setBackgroundColor("#F5F5FA");if(W.setBottomBarColor)W.setBottomBarColor("#ffffff")}catch{}
+  try{const B=W.BackButton;if(B){const home=location.pathname==="/";const h=()=>history.back();if(!home){B.show();B.onClick(h)}else B.hide()}}catch{}};
+ document.head.appendChild(s)})();
 })();

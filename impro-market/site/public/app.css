@@ -571,3 +571,14 @@ html.lbo main.wrap{isolation:auto}
 @media(max-width:959px){html[data-d="7"] details.fp[open] .fbody{border:0;border-radius:24px 24px 0 0;padding:0 18px}html[data-d="7"] details.fp[open]{background:transparent}}
 @media(max-width:959px){details.fp[open] .fbody>.row:last-child .btn{flex:1 1 0;justify-content:center}}
 .fbody .f>.row{flex-wrap:nowrap;gap:10px}.fbody .f>.row input{flex:1 1 0;min-width:0}
+
+/* v20: skip link, Telegram Mini App */
+.skip{position:absolute;left:8px;top:-64px;background:#171923;color:#fff;padding:10px 16px;border-radius:10px;z-index:3000;font-weight:700;text-decoration:none}
+.skip:focus{top:8px}
+main:focus{outline:none}
+html.tg .announce{display:none}
+/* v20b: a11y tweaks (contrast of inline violet links, brand label size) */
+a[style*="color:var(--v)"]{color:#5A48D9!important}
+.pc .br{font-size:12px}
+/* v20c: mobile — the logo row scrolls away, the search bar stays pinned */
+@media(max-width:959px){header.top{top:-54px}}

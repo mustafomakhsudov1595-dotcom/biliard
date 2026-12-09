@@ -42,11 +42,11 @@ function workLayout(x: Ctx, p: Page): string {
   const logo = raw(LOGO.s.replace(/#171923/g, "#ffffff"));
   return "<!doctype html>" + h`<html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow">
 <title>${p.title.includes("IMPRO") ? p.title : p.title + " — IMPRO MARKET"}</title><meta name="theme-color" content="#171923"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/logo.png">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript><link rel="stylesheet" href="/app.css?v=28"></head>
-<body class="work"><header class="wtop"><div class="wi"><a href="${admin ? "/admin/dashboard" : "/seller/dashboard"}" class="wlogo" aria-label="IMPRO MARKET">${logo}</a><span class="wbadge">${label}</span><span class="grow"></span>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript><link rel="stylesheet" href="/app.css?v=31"></head>
+<body class="work"><a class="skip" href="#main">Asosiy mazmunga o'tish</a><header class="wtop"><div class="wi"><a href="${admin ? "/admin/dashboard" : "/seller/dashboard"}" class="wlogo" aria-label="IMPRO MARKET">${logo}</a><span class="wbadge">${label}</span><span class="grow"></span>
 ${u && (u.role === "admin" || u.role === "seller") ? h`<a class="wl" href="/" target="_blank" rel="noopener">Saytni ko'rish ↗</a><span class="wu">${e((u.name || "Foydalanuvchi").split(" ")[0])}${u.admin_role ? h` · ${ROLE_LABELS[u.admin_role] ?? u.admin_role}` : ""}</span><form method="post" action="/logout" style="margin:0"><button class="wout">Chiqish</button></form>` : h`<a class="wl" href="/">← Saytga qaytish</a>`}</div></header>
-<main class="wmain" id="main">${x.flash ? h`<div class="alert ${x.flash.t}" role="status">${x.flash.m}</div>` : ""}${p.body}</main>
-<div class="toast" id="toast" role="status" aria-live="polite"></div><script src="/app.js?v=15" defer></script></body></html>`.s;
+<main class="wmain" id="main" tabindex="-1">${x.flash ? h`<div class="alert ${x.flash.t}" role="status">${x.flash.m}</div>` : ""}${p.body}</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div><script src="/app.js?v=16" defer></script></body></html>`.s;
 }
 export function layout(x: Ctx, p: Page): string {
   if (/^\/(admin|seller)(\/|$)/.test(x.path)) return workLayout(x, p);
@@ -63,7 +63,7 @@ export function layout(x: Ctx, p: Page): string {
 <meta property="og:title" content="${p.title}"><meta property="og:description" content="${desc}"><meta property="og:type" content="website"><meta property="og:site_name" content="IMPRO MARKET"><meta property="og:url" content="${canon}"><meta property="og:image" content="${p.image ? (p.image.startsWith("http") ? p.image : x.origin + p.image) : x.origin + "/logo.png"}">
 <meta name="theme-color" content="#ffffff"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
-<link rel="stylesheet" href="/app.css?v=28"><link rel="stylesheet" href="/themes.css?v=14">${(p.ld ?? []).map((j) => raw(`<script type="application/ld+json">${JSON.stringify(j).replace(/</g, "\\u003c")}</script>`))}</head><body>
+<link rel="stylesheet" href="/app.css?v=31"><link rel="stylesheet" href="/themes.css?v=14">${(p.ld ?? []).map((j) => raw(`<script type="application/ld+json">${JSON.stringify(j).replace(/</g, "\\u003c")}</script>`))}</head><body><a class="skip" href="#main">Asosiy mazmunga o'tish</a>
 <div class="announce">${T("announce")} · <b>${T("tagline")}</b></div>
 <header class="top"><div class="wrap"><div class="hd">
  <a href="/" class="logo" aria-label="IMPRO MARKET">${LOGO_W}</a>
@@ -79,7 +79,7 @@ export function layout(x: Ctx, p: Page): string {
    <div class="mega">${x.cats.map((c) => h`<div><h4>${catIcon(c.slug, 20)}<a href="/catalog/${c.slug}">${cn("n", c)}</a></h4>${x.subs.filter((s) => s.parent_id === c.id).map((s) => h`<a class="s" href="/catalog/${s.slug}">${s.name_uz}</a>`)}</div>`)}</div></div>
   ${x.cats.slice(0, 7).map((c) => h`<a class="k" href="/catalog/${c.slug}">${cn("n", c)}</a>`)}<span class="grow"></span>${isStaff ? h`<a class="k" style="color:var(--v)" href="${u!.role === "admin" ? "/admin/dashboard" : "/seller/dashboard"}">${u!.role === "admin" ? "Admin panel" : "Seller Center"}</a>` : h`<a class="k" style="color:var(--v)" href="/seller/register">${T("sell")}</a>`}</div></div></header>
 ${x.demo ? h`<div class="demo">DEMO: bu saytdagi do'konlar va mahsulotlar sinov uchun — haqiqiy sotuv emas</div>` : ""}
-<main class="wrap ${p.buybar ? 'has-buybar' : ''}" id="main">${x.flash ? h`<div class="alert ${x.flash.t}" role="status">${x.flash.m}</div>` : ""}${p.body}</main>
+<main class="wrap ${p.buybar ? 'has-buybar' : ''}" id="main" tabindex="-1">${x.flash ? h`<div class="alert ${x.flash.t}" role="status">${x.flash.m}</div>` : ""}${p.body}</main>
 <footer class="ft"><div class="wrap"><div class="ftg">
  <div><h4>IMPRO MARKET</h4><p class="sm">${T("tagline")}</p></div>
  <div><h4>Xaridorlarga</h4><a href="/catalog">Katalog</a><a href="/orders">Buyurtmalarim</a><a href="/returns">Qaytarish</a><a href="/assistant">AI yordamchi</a><a href="/support">Yordam</a></div>
@@ -87,5 +87,5 @@ ${x.demo ? h`<div class="demo">DEMO: bu saytdagi do'konlar va mahsulotlar sinov 
  <div><h4>Huquqiy</h4><a href="/legal/offer">Ommaviy oferta</a><a href="/legal/privacy">Maxfiylik siyosati</a><a href="/legal/returns">Qaytarish siyosati</a><a href="/credits">Rasm mualliflari</a></div></div>
  <p class="sm" style="margin-top:24px">© ${new Date().getFullYear()} IMPRO MARKET · O'zbekiston</p></div></footer>
 <nav class="bnav" aria-label="Mobil">${nav("/", T("home"), IC.home, "home")}${nav("/catalog", T("catalog"), IC.grid, "catalog")}${nav("/cart", T("cart"), IC.cart, "cart", x.cartCount)}${nav("/wishlist", T("fav"), IC.heart, "fav")}${nav(u ? "/account" : "/login", u ? T("profile") : T("login"), IC.user, "account")}</nav>
-${p.buybar ?? ""}<div class="toast" id="toast" role="status" aria-live="polite"></div><script src="/app.js?v=15" defer></script></body></html>`.s;
+${p.buybar ?? ""}<div class="toast" id="toast" role="status" aria-live="polite"></div><script src="/app.js?v=16" defer></script></body></html>`.s;
 }
