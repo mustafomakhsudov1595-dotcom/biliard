@@ -63,7 +63,7 @@ export function layout(x: Ctx, p: Page): string {
 <meta property="og:title" content="${p.title}"><meta property="og:description" content="${desc}"><meta property="og:type" content="website"><meta property="og:site_name" content="IMPRO MARKET"><meta property="og:url" content="${canon}"><meta property="og:image" content="${p.image ? (p.image.startsWith("http") ? p.image : x.origin + p.image) : x.origin + "/logo.png"}">
 <meta name="theme-color" content="#ffffff"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
-<link rel="stylesheet" href="/app.css?v=31"><link rel="stylesheet" href="/themes.css?v=14">${(p.ld ?? []).map((j) => raw(`<script type="application/ld+json">${JSON.stringify(j).replace(/</g, "\\u003c")}</script>`))}</head><body><a class="skip" href="#main">Asosiy mazmunga o'tish</a>
+<link rel="stylesheet" href="/app.css?v=31"><link rel="stylesheet" href="/themes.css?v=16">${(p.ld ?? []).map((j) => raw(`<script type="application/ld+json">${JSON.stringify(j).replace(/</g, "\\u003c")}</script>`))}</head><body><a class="skip" href="#main">Asosiy mazmunga o'tish</a>
 <div class="announce">${T("announce")} · <b>${T("tagline")}</b></div>
 <header class="top"><div class="wrap"><div class="hd">
  <a href="/" class="logo" aria-label="IMPRO MARKET">${LOGO_W}</a>

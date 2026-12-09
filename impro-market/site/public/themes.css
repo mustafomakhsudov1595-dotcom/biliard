@@ -194,3 +194,32 @@ html[data-d="7"] .pc .pr{min-height:40px;justify-content:flex-start}
  html[data-d="7"] .hero .b:not(:first-child){padding:22px 26px}
  html[data-d="7"] .hero .b:not(:first-child) h2{font-size:24px;line-height:1.1;max-width:7em}
 }
+
+/* ═══ HERO BANNERS — definitive layout (overrides every earlier .hero layer; no transforms, masks or scrims so it renders the same in Safari/WebKit) ═══ */
+html #hero{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin:14px calc(var(--g) * -1) 0;padding:0 var(--g);height:auto}
+html #hero::-webkit-scrollbar{display:none}
+html #hero .b{flex:0 0 88%;scroll-snap-align:center;position:relative;display:flex;flex-direction:row;align-items:stretch;justify-content:flex-start;min-height:188px;padding:0;margin:0;border-radius:20px;overflow:hidden;isolation:auto;transform:none;color:#fff;background:var(--c,#6D5CE7);background-image:linear-gradient(135deg,var(--c,#6D5CE7) 0%,color-mix(in srgb,var(--c,#6D5CE7) 50%,#12131c) 100%);box-shadow:0 14px 30px -20px rgba(23,25,35,.6)}
+html #hero .b::before,html #hero .b::after,html #hero .bt::before{content:none;display:none}
+html #hero .bt{flex:1 1 58%;min-width:0;max-width:none;position:relative;z-index:1;padding:20px 10px 20px 20px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+html #hero .b h2{font-family:inherit;font-size:clamp(20px,5.8vw,26px);line-height:1.12;font-weight:800;letter-spacing:-.02em;margin:0 0 6px;max-width:none;color:#fff;text-wrap:balance}
+html #hero .b p{font-size:13px;line-height:1.35;margin:0 0 14px;max-width:none;opacity:1;color:rgba(255,255,255,.92);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+html #hero .b .btn{background:#fff;color:#171923;border:0;border-radius:12px;min-height:40px;padding:0 16px;font-size:14px;font-weight:800;box-shadow:none;transform:none;filter:none}
+html #hero .bi{position:relative;inset:auto;flex:0 0 42%;width:auto;max-width:none;margin:0;z-index:0;background:#fff;overflow:hidden}
+html #hero .bi img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border:0;border-radius:0;box-shadow:none;transform:none;-webkit-mask-image:none;mask-image:none;filter:none;transition:none}
+html #hero .b:hover .bi img{transform:none}
+@media(min-width:640px) and (max-width:959px){html #hero .b{flex-basis:min(70%,520px);min-height:210px}}
+@media(min-width:960px){
+ html #hero{display:grid;grid-template-columns:2fr 1fr;grid-template-rows:1fr 1fr;gap:16px;height:400px;overflow:visible;margin:20px 0;padding:0}
+ html #hero .b{flex:none;min-height:0;border-radius:24px}
+ html #hero .b:first-child{grid-row:span 2}
+ html #hero .b:nth-child(n+4){display:none}
+ html #hero .b:first-child .bt{padding:40px 12px 40px 44px}
+ html #hero .b:first-child h2{font-size:clamp(30px,3.2vw,42px);max-width:9em}
+ html #hero .b:first-child p{font-size:16px;-webkit-line-clamp:3;margin-bottom:20px}
+ html #hero .b:first-child .bi{flex-basis:48%}
+ html #hero .b:not(:first-child) .bt{padding:18px 8px 18px 24px}
+ html #hero .b:not(:first-child) h2{font-size:21px;max-width:8em}
+ html #hero .b:not(:first-child) p{display:none}
+ html #hero .b:not(:first-child) .btn{min-height:36px;font-size:13px;padding:0 14px;margin-top:6px}
+ html #hero .b:not(:first-child) .bi{flex-basis:42%}
+}
