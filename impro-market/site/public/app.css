@@ -582,3 +582,7 @@ a[style*="color:var(--v)"]{color:#5A48D9!important}
 .pc .br{font-size:12px}
 /* v20c: mobile — the logo row scrolls away, the search bar stays pinned */
 @media(max-width:959px){header.top{top:-54px}}
+/* v21: category bar — drop trailing categories on narrower desktops so the row never overflows */
+@media(min-width:960px) and (max-width:1279px){.catbar .wrap>a.k:nth-child(8){display:none}}
+@media(min-width:960px) and (max-width:1199px){.catbar .wrap>a.k:nth-child(7){display:none}}
+@media(min-width:960px) and (max-width:1099px){.catbar .wrap>a.k:nth-child(n+5):nth-child(-n+8){display:none}}
