@@ -33,6 +33,7 @@ const q=$("#q"),sug=$("#sug");if(q&&sug){let tm,idx=-1;const esc=s=>String(s).re
  q.addEventListener("focus",()=>{const v=q.value.trim();show(v.length>=2?v:"")});
  q.addEventListener("keydown",e=>{const it=$$("a",sug);if(!it.length)return;if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();idx=(idx+(e.key==="ArrowDown"?1:-1)+it.length)%it.length;it.forEach((x,i)=>x.classList.toggle("act",i===idx))}else if(e.key==="Enter"&&idx>=0){e.preventDefault();location.href=it[idx].href}else if(e.key==="Escape")hide()});
  document.addEventListener("click",e=>{if(!e.target.closest(".search"))hide()})}
+$$(".tw table").forEach(t=>{const hd=[...t.querySelectorAll("tr")].find(r=>r.querySelector("th"));if(!hd)return;const L=[...hd.children].map(x=>x.textContent.trim());t.querySelectorAll("tr").forEach(r=>{if(r===hd)return;[...r.children].forEach((c,i)=>{if(c.tagName==="TD"&&L[i])c.setAttribute("data-label",L[i])})})});
 $$("details.pnav").forEach(d=>{if(innerWidth>=960)d.open=true});
 const fp=$("details.fp");if(fp&&innerWidth<960)fp.removeAttribute("open");
 // region -> district helper & live checkout quote

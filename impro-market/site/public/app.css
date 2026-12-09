@@ -455,3 +455,18 @@ input[type=file]::file-selector-button:hover{background:var(--v)}
 .pnav .side{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0 0;padding:8px;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:visible}
 .pnav .side a{border:0;background:var(--surface);border-radius:10px;padding:10px 12px;font-size:13.5px;font-weight:700;white-space:normal}.pnav .side a.on{background:var(--v);color:#fff}
 @media(min-width:960px){.pnav{margin:0;padding:0;align-self:start;position:sticky;top:78px}.pnav>summary{display:none}.pnav .side{display:flex;flex-direction:column;margin:0;gap:2px;max-height:calc(100vh - 96px);overflow-y:auto}.pnav .side a{background:transparent;padding:10px 12px}.pnav .side a:hover{background:var(--surface)}.work .pnav .side{position:static;border:1px solid var(--line)}}
+/* v13 — tables become cards on phones (labels filled by app.js) */
+@media(max-width:700px){
+ .tw{border:0;background:none!important;overflow:visible}
+ .tw table,.tw tbody,.tw tr,.tw td{display:block;width:100%;min-width:0!important}
+ .tw tr:has(th){display:none}
+ .tw tr{background:#fff!important;border:1px solid var(--line);border-radius:16px;margin:0 0 10px;padding:6px 14px}
+ .tw tr:nth-child(even) td,.tw tr:hover td{background:transparent!important}
+ .tw td{display:flex!important;justify-content:space-between;align-items:center;gap:14px;padding:9px 0!important;border:0!important;text-align:right;font-size:14px;white-space:normal!important}
+ .tw td+td{border-top:1px dashed var(--line)!important}
+ .tw td::before{content:attr(data-label);flex:none;max-width:42%;text-align:left;color:var(--muted);font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+ .tw td:not([data-label])::before{display:none}
+ .tw td:first-child{font-weight:800;font-size:15px}
+ .tw td:empty{display:none!important}
+ .tw td input{max-width:150px}.tw td .btn,.tw td form{margin-left:auto}
+}
