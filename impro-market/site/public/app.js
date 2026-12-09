@@ -13,13 +13,25 @@ document.addEventListener("click",async(ev)=>{
  const c=ev.target.closest("[data-confirm]");if(c&&!confirm(c.dataset.confirm))ev.preventDefault();
 });
 const l=$("#lang");if(l)l.addEventListener("change",()=>{document.cookie="lang="+l.value+";path=/;max-age=31536000;samesite=lax";location.reload()});
-// search suggestions
-const q=$("#q"),sug=$("#sug");if(q&&sug){let tm,idx=-1;const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+// search suggestions (history, popular, categories, product previews)
+const q=$("#q"),sug=$("#sug");if(q&&sug){let tm,idx=-1;const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+ const som=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g," ")+" so'm";
  const hide=()=>sug.classList.remove("on");
- q.addEventListener("input",()=>{clearTimeout(tm);const v=q.value.trim();if(v.length<2)return hide();tm=setTimeout(async()=>{try{const r=await(await fetch("/search/suggest?q="+encodeURIComponent(v))).json();if(!r.items.length&&!r.history.length)return hide();
-  sug.innerHTML=r.history.map(x=>`<a href="/search?q=${encodeURIComponent(x)}"><small>🕘</small>${esc(x)}</a>`).join("")+r.items.map(x=>`<a href="${x.href}"><span>${esc(x.label)}</span><small>${esc(x.kind)}</small></a>`).join("");sug.classList.add("on");idx=-1}catch{hide()}},180)});
- q.addEventListener("focus",async()=>{if(q.value.trim().length<2){try{const r=await(await fetch("/search/suggest?q=")).json();if(r.history.length){sug.innerHTML="<a style='pointer-events:none'><small>Oxirgi qidiruvlar</small></a>"+r.history.map(x=>`<a href="/search?q=${encodeURIComponent(x)}">${esc(x)}</a>`).join("");sug.classList.add("on")}}catch{}}});
- q.addEventListener("keydown",e=>{const it=$$("a",sug);if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();idx=(idx+(e.key==="ArrowDown"?1:-1)+it.length)%it.length;it.forEach((x,i)=>x.classList.toggle("act",i===idx))}else if(e.key==="Enter"&&idx>=0){e.preventDefault();location.href=it[idx].href}else if(e.key==="Escape")hide()});
+ const hl=(t,v)=>{const i=t.toLowerCase().indexOf(v.toLowerCase());return i<0?esc(t):esc(t.slice(0,i))+"<mark>"+esc(t.slice(i,i+v.length))+"</mark>"+esc(t.slice(i+v.length))};
+ const chips=(a)=>a.map(x=>`<a class="chip" href="/search?q=${encodeURIComponent(x)}">${esc(x)}</a>`).join("");
+ const render=(r,v)=>{let h="";
+  if(r.history&&r.history.length)h+=`<div class="sg-h">Oxirgi qidiruvlar</div><div class="sg-c">${chips(r.history)}</div>`;
+  if(r.popular&&r.popular.length)h+=`<div class="sg-h">Ommabop so'rovlar</div><div class="sg-c">${chips(r.popular)}</div>`;
+  if(!v&&r.categories&&r.categories.length)h+=`<div class="sg-h">Kategoriyalar</div><div class="sg-c">${r.categories.map(k=>`<a class="chip alt" href="/catalog/${esc(k.slug)}">${esc(k.name_uz)}</a>`).join("")}</div>`;
+  if(v&&r.categories&&r.categories.length)h+=`<div class="sg-h">Kategoriyalar</div>`+r.categories.map(k=>`<a class="sg-r" href="/catalog/${esc(k.slug)}"><span class="sg-i">▦</span><span>${hl(k.name_uz,v)}</span><small>kategoriya</small></a>`).join("");
+  if(v&&r.products&&r.products.length)h+=`<div class="sg-h">Mahsulotlar</div>`+r.products.map(p=>`<a class="sg-r" href="/product/${esc(p.slug)}"><img src="${esc(p.image||"/img/ph/x.svg")}" alt="" width="44" height="44" loading="lazy"><span class="sg-t">${hl(p.title,v)}</span><b>${som(p.price)}</b></a>`).join("");
+  if(v)h+=`<a class="sg-all" href="/search?q=${encodeURIComponent(v)}">«${esc(v)}» bo'yicha barcha natijalar →</a>`;
+  if(v&&!(r.products&&r.products.length)&&!(r.categories&&r.categories.length))h=`<div class="sg-h">Hech narsa topilmadi</div>`+h;
+  return h};
+ const show=async v=>{try{const r=await(await fetch("/search/suggest?q="+encodeURIComponent(v))).json();const h=render(r,v);if(!h)return hide();sug.innerHTML=h;sug.classList.add("on");idx=-1}catch{hide()}};
+ q.addEventListener("input",()=>{clearTimeout(tm);const v=q.value.trim();if(v.length<2){tm=setTimeout(()=>show(""),120);return}tm=setTimeout(()=>show(v),160)});
+ q.addEventListener("focus",()=>{const v=q.value.trim();show(v.length>=2?v:"")});
+ q.addEventListener("keydown",e=>{const it=$$("a",sug);if(!it.length)return;if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();idx=(idx+(e.key==="ArrowDown"?1:-1)+it.length)%it.length;it.forEach((x,i)=>x.classList.toggle("act",i===idx))}else if(e.key==="Enter"&&idx>=0){e.preventDefault();location.href=it[idx].href}else if(e.key==="Escape")hide()});
  document.addEventListener("click",e=>{if(!e.target.closest(".search"))hide()})}
 const fp=$("details.fp");if(fp&&innerWidth<960)fp.removeAttribute("open");
 // region -> district helper & live checkout quote

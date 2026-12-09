@@ -45,7 +45,10 @@ async function list(db: D1Database, f: Q) {
 function filtersUI(url: URL, brands: string[], base: string, withQ = false, total = 0) {
   const p = url.searchParams; const sel = (k: string, v: string) => (p.get(k) === v ? "selected" : "");
   const keep = (skip: string[]) => ["q", "brand", "min", "max", "rating", "stock", "sort"].filter((k) => !skip.includes(k) && p.get(k)).map((k) => h`<input type="hidden" name="${k}" value="${p.get(k)}">`);
-  const bar = h`<form class="toolbar" method="get" action="${base}">${keep(["sort"])}<span class="cnt"><b>${total}</b> ta mahsulot</span><select name="sort" aria-label="Saralash" onchange="this.form.submit()"><option value="">Mashhurligi bo'yicha</option><option value="price_asc" ${sel("sort", "price_asc")}>Arzonidan qimmatiga</option><option value="price_desc" ${sel("sort", "price_desc")}>Qimmatidan arzoniga</option><option value="new" ${sel("sort", "new")}>Yangilari</option><option value="rating" ${sel("sort", "rating")}>Reyting bo'yicha</option></select></form>`;
+  const lnk = (mod: Record<string, string | null>) => { const u = new URL(url); u.searchParams.delete("page"); for (const [k, v] of Object.entries(mod)) { if (v == null || v === "") u.searchParams.delete(k); else u.searchParams.set(k, v); } return u.pathname + u.search; };
+  const SORTS: [string, string][] = [["", "Mashhur"], ["price_asc", "Arzonroq"], ["price_desc", "Qimmatroq"], ["new", "Yangi"], ["rating", "Reyting"]]; const cs = p.get("sort") ?? "";
+  const act: [string, string][] = []; if (p.get("brand")) act.push([p.get("brand")!, lnk({ brand: null })]); if (p.get("min") || p.get("max")) act.push([`${p.get("min") || "0"} – ${p.get("max") || "∞"} so'm`, lnk({ min: null, max: null })]); if (p.get("rating")) act.push([`${p.get("rating")}★+`, lnk({ rating: null })]); if (p.get("stock") === "1") act.push(["Mavjud", lnk({ stock: null })]);
+  const bar = h`<div class="toolbar"><div class="srt" role="tablist" aria-label="Saralash"><span class="cnt"><b>${total}</b> ta mahsulot</span>${SORTS.map(([k, t]) => h`<a class="chip ${cs === k ? "on" : ""}" href="${lnk({ sort: k || null })}">${t}</a>`)}</div>${act.length ? h`<div class="act-f">${act.map(([t, hr]) => h`<a class="chip fx" href="${hr}">${t} <i aria-hidden="true">×</i></a>`)}<a class="chip clr" href="${lnk({ brand: null, min: null, max: null, rating: null, stock: null })}">Hammasini tozalash</a></div>` : ""}</div>`;
   const active = ["brand", "min", "max", "rating", "stock"].filter((k) => p.get(k)).length;
   const panel = h`<details class="fp" open><summary>${IC.menu} Filtrlar${active ? h` <span class="tag">${active}</span>` : ""}</summary><form class="fbody" method="get" action="${base}">${keep(["brand", "min", "max", "rating", "stock"])}
    <div class="f"><label>Narx, so'm</label><div class="row"><input name="min" inputmode="numeric" placeholder="dan" value="${p.get("min") ?? ""}"><input name="max" inputmode="numeric" placeholder="gacha" value="${p.get("max") ?? ""}"></div></div>
@@ -124,14 +127,19 @@ shop.get("/search", async (c) => {
 });
 shop.get("/search/suggest", async (c) => {
   const db = c.env.DB; const q = norm(c.req.query("q") ?? "").slice(0, 60); const u = c.get("user");
-  const history = u ? (await db.prepare("SELECT q FROM search_log WHERE user_id=? GROUP BY q ORDER BY MAX(id) DESC LIMIT 5").bind(u.id).all<{ q: string }>()).results.map((r) => r.q).filter((x) => !q || norm(x).startsWith(q)) : [];
-  const items: { label: string; href: string; kind: string }[] = [];
+  const history = u ? (await db.prepare("SELECT q FROM search_log WHERE user_id=? GROUP BY q ORDER BY MAX(id) DESC LIMIT 6").bind(u.id).all<{ q: string }>()).results.map((r) => r.q).filter((x) => !q || norm(x).startsWith(q)) : [];
+  const items: { label: string; href: string; kind: string }[] = []; let products: any[] = []; let categories: any[] = []; let popular: string[] = [];
   if (q.length >= 2) {
     const like = `%${q.replace(/[%_]/g, "")}%`;
-    for (const p of (await db.prepare(`SELECT p.title,p.slug FROM products p JOIN stores s ON s.id=p.store_id JOIN sellers sl ON sl.id=s.seller_id WHERE p.status='active' AND sl.status='approved' AND p.search_text LIKE ? ORDER BY p.sold_count DESC LIMIT 6`).bind(like).all<any>()).results) items.push({ label: p.title, href: "/product/" + p.slug, kind: "mahsulot" });
-    for (const k of (await db.prepare("SELECT name_uz,slug FROM categories WHERE active=1 AND (lower(name_uz) LIKE ? OR lower(COALESCE(name_ru,'')) LIKE ?) LIMIT 3").bind(like, like).all<any>()).results) items.push({ label: k.name_uz, href: "/catalog/" + k.slug, kind: "kategoriya" });
+    products = (await db.prepare(`SELECT p.title,p.slug,p.price,p.old_price,(SELECT url FROM product_images WHERE product_id=p.id ORDER BY sort LIMIT 1) image FROM products p JOIN stores s ON s.id=p.store_id JOIN sellers sl ON sl.id=s.seller_id WHERE p.status='active' AND sl.status='approved' AND p.search_text LIKE ? ORDER BY p.sold_count DESC LIMIT 5`).bind(like).all<any>()).results;
+    categories = (await db.prepare("SELECT name_uz,slug FROM categories WHERE active=1 AND (lower(name_uz) LIKE ? OR lower(COALESCE(name_ru,'')) LIKE ?) LIMIT 3").bind(like, like).all<any>()).results;
+    for (const p of products) items.push({ label: p.title, href: "/product/" + p.slug, kind: "mahsulot" });
+    for (const k of categories) items.push({ label: k.name_uz, href: "/catalog/" + k.slug, kind: "kategoriya" });
+  } else {
+    popular = (await db.prepare("SELECT q FROM search_log WHERE results>0 AND at>=datetime('now','-30 days') GROUP BY lower(q) HAVING COUNT(*)>=1 ORDER BY COUNT(*) DESC LIMIT 8").all<{ q: string }>()).results.map((r) => r.q);
+    categories = (await db.prepare("SELECT name_uz,slug FROM categories WHERE active=1 AND parent_id IS NULL ORDER BY sort LIMIT 8").all<any>()).results;
   }
-  return c.json({ items, history: q.length >= 2 ? history.slice(0, 2) : history });
+  return c.json({ items, history: q.length >= 2 ? history.slice(0, 2) : history, products, categories, popular });
 });
 
 // ───────── Product ─────────

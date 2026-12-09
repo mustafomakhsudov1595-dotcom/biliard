@@ -39,7 +39,7 @@ export async function render(c: C, p: Page, status: 200 | 400 | 403 | 404 | 500 
   let flash: Ctx["flash"] = null; const f = getCookie(c, "im_f");
   if (f) { try { const [t, ...m] = decodeURIComponent(f).split("|"); flash = { t, m: m.join("|") }; } catch {} deleteCookie(c, "im_f", { path: "/" }); }
   const url = new URL(c.req.url);
-  const dk = getCookie(c, "im_d"); const x: Ctx = { v: { user: u, cart: c.get("cart"), lang: c.get("lang"), d: dk && /^[1-6]$/.test(dk) ? dk : undefined }, path: url.pathname + (url.search.length < 80 ? "" : ""), origin: url.origin, cats: all.filter((c: any) => !c.parent_id) as any, subs: all.filter((c: any) => c.parent_id) as any, cartCount: cc.n, favCount: fc.n, demo, flash };
+  const dk = getCookie(c, "im_d"); const x: Ctx = { v: { user: u, cart: c.get("cart"), lang: c.get("lang"), d: dk && /^[1-7]$/.test(dk) ? dk : undefined }, path: url.pathname + (url.search.length < 80 ? "" : ""), origin: url.origin, cats: all.filter((c: any) => !c.parent_id) as any, subs: all.filter((c: any) => c.parent_id) as any, cartCount: cc.n, favCount: fc.n, demo, flash };
   const cacheable = status === 200 && c.req.method === "GET" && !u && !flash && PUBLIC_CACHEABLE.test(new URL(c.req.url).pathname);
   c.header("cache-control", cacheable ? "private, max-age=20" : "private, no-store"); if (cacheable) c.header("vary", "cookie");
   return c.html(layout(x, p), status);
