@@ -33,20 +33,25 @@ let langMig;
 const ensureLang = env => langMig || (langMig = env.DB.prepare('ALTER TABLE users ADD COLUMN lang TEXT').run().then(() => 1, e => {
   if (!/duplicate column/i.test(`${e && e.message} ${e && e.cause && e.cause.message}`)) langMig = null;
 }));
-// Bot xabarlari FAQAT o'zbekcha (Mini App tili alohida: users.lang faqat API uchun)
-const ulang = async () => 'uz';
+async function ulang(env, id, hint) {
+  const r = await one(env, 'SELECT lang FROM users WHERE tg_id=?', id).catch(() => null);
+  return r && (r.lang === 'ru' || r.lang === 'uz') ? r.lang : langOf(hint);
+}
+const setUserLang = (env, from, l) => run(env, 'INSERT INTO users(tg_id,name,username,lang) VALUES(?,?,?,?) ON CONFLICT(tg_id) DO UPDATE SET lang=excluded.lang', from.id, from.first_name || '', from.username || null, l);
 
 const STL = {
   uz: { pending: '⏳ Kutilmoqda', confirmed: '✅ Tasdiqlangan', cancelled: '❌ Bekor qilingan', done: '✔️ Bajarilgan', noshow: '🚫 Kelmadi' },
+  ru: { pending: '⏳ Ожидает', confirmed: '✅ Подтверждена', cancelled: '❌ Отменена', done: '✔️ Выполнена', noshow: '🚫 Не пришёл' },
 };
 const stl = (l, s) => (STL[l] || STL.uz)[s] || s;
-const dkm = (l, d) => d < 1 ? Math.round(d * 1000) + ' m' : d.toFixed(1) + ' km';
+const dkm = (l, d) => d < 1 ? Math.round(d * 1000) + (l === 'ru' ? ' м' : ' m') : d.toFixed(1) + (l === 'ru' ? ' км' : ' km');
+const noteL = (l, n) => l === 'ru' ? String(n || '').replace(/^\[−(\d+)% birinchi tashrif\] ?/, '[−$1% первый визит] ') : n;
 
 // TX[lang][key]: matn yoki p => matn. Yetishmagan kalit uz'dan olinadi.
 const TX = {
   uz: {
     mFind: '💈 Barber topish', mBookings: '📅 Bronlarim', mNearby: '📍 Yaqin barberlar', mBarber: "✂️ Barber sifatida qo'shilish", mAI: '✨ AI Stilist', mProfile: '👤 Profilim', mNew: '🧹 Yangi suhbat', mLang: '🌐 Til / Язык', // eski klaviaturalar uchun (menyudan olib tashlangan)
-    langMenu: 'Asosiy menyu yangilandi 👇',
+    langPick: 'Tilni tanlang / Выберите язык', langSet: "✅ Til: O'zbekcha", langMenu: 'Asosiy menyu yangilandi 👇', langBad: "Til noto'g'ri",
     welcome: "💈 <b>Barber Book</b>ga xush kelibsiz!\n\n• Eng yaqin barberlarni toping\n• Xizmat va vaqtni tanlab, bir daqiqada bron qiling\n• Bron haqida eslatma oling\n\n<i>Barbermisiz? «Barber sifatida qo'shilish» tugmasi orqali ro'yxatdan o'ting va mijozlar oling.</i>",
     barberCard: p => `💈 <b>${esc(p.b.name)}</b>${p.b.shop ? ' — ' + esc(p.b.shop) : ''}\n⭐ ${p.b.rating || '—'} · ${esc(p.b.address || '')}\n\nBron qilish uchun tugmani bosing 👇`,
     btnBook: '📅 Bron qilish', btnFind: '💈 Barber topish', btnPanel: '📋 Panelni ochish', btnAgain: '📅 Qayta yozilish', btnStyle: '💈 Shu uslub bilan barber topish', btnConfirm: '✅ Tasdiqlash', btnReject: '❌ Rad etish',
@@ -89,15 +94,58 @@ const TX = {
     remind: p => `⏰ <b>Eslatma:</b> ${hm(p.k.start)} da ${esc(p.k.bn)} huzurida bron!\n📍 ${esc(p.k.ba || '')}\n📞 ${esc(p.k.bp)}\n🗺 https://maps.google.com/?q=${p.k.lat},${p.k.lng}`,
     cbNoBooking: 'Bron topilmadi', cbCancelled: '❌ Bekor qilindi', cbNoPerm: "Ruxsat yo'q", cbAlready: p => `Allaqachon: ${stl('uz', p.s)}`, cbDone: 'Bajarildi',
   },
+  ru: {
+    mFind: '💈 Найти барбера', mBookings: '📅 Мои записи', mNearby: '📍 Барберы рядом', mBarber: '✂️ Присоединиться как барбер', mAI: '✨ AI-стилист', mProfile: '👤 Мой профиль', mNew: '🧹 Новый диалог', mLang: '🌐 Til / Язык',
+    langSet: '✅ Язык: Русский', langMenu: 'Главное меню обновлено 👇', langBad: 'Неверный язык',
+    welcome: '💈 Добро пожаловать в <b>Barber Book</b>!\n\n• Находите ближайших барберов\n• Выбирайте услугу и время — запись занимает минуту\n• Получайте напоминания о записи\n\n<i>Вы барбер? Нажмите «Присоединиться как барбер», зарегистрируйтесь и получайте клиентов.</i>',
+    barberCard: p => `💈 <b>${esc(p.b.name)}</b>${p.b.shop ? ' — ' + esc(p.b.shop) : ''}\n⭐ ${p.b.rating || '—'} · ${esc(p.b.address || '')}\n\nНажмите кнопку, чтобы записаться 👇`,
+    btnBook: '📅 Записаться', btnFind: '💈 Найти барбера', btnPanel: '📋 Открыть панель', btnAgain: '📅 Записаться снова', btnStyle: '💈 Найти барбера для этого стиля', btnConfirm: '✅ Подтвердить', btnReject: '❌ Отклонить',
+    cancelBtn: p => `❌ Отменить запись #${p.id}`, bookBtn: p => `${p.i}. ${p.name} — записаться`,
+    noNear: 'Барберов пока не найдено.', nearTitle: '📍 <b>Ближайшие к вам барберы:</b>',
+    nearLine: p => `${p.i}. ${p.open ? '🟢' : '⚪️'} <b>${esc(p.b.name)}</b> — ${esc(p.b.shop || '')}\n   ⭐ ${p.b.rating || '—'} · ${dkm('ru', p.b.distance)} · от ${money(p.b.price_from || 0)} сум`,
+    noBookings: 'У вас нет активных записей.', myTitle: '📅 <b>Ваши активные записи:</b>\n\n',
+    myLine: p => `#${p.k.id} · ${stl('ru', p.k.status)}\n💈 ${esc(p.k.bn)}\n🕐 ${fmt(p.k)}\n✂️ ${esc(p.k.services)} · ${money(p.k.total)} сум`,
+    chatCleared: '🧹 Диалог очищен.',
+    aiIntro: '✨ <b>AI-стилист</b>\n\n📸 <b>Отправьте селфи</b> — я определю форму лица и покажу 4 варианта стрижки на вашем фото.\n💬 <b>Или задайте вопрос</b> — подскажу по волосам, бороде и уходу.\n\n💡 Лицо должно быть снято прямо, при хорошем освещении, без головного убора, закрывающего волосы, и в кадре только вы.\n🔒 Фото не сохраняется: оно передаётся AI-сервису только для анализа. Отправляя фото, вы соглашаетесь с этим.',
+    aiOffPhoto: '🔧 AI пока не подключён. Попробуйте чуть позже.', aiOff: '🔧 AI пока не подключён.',
+    limitPhoto: 'Лимит фото на сегодня исчерпан. Продолжим завтра 🙂', limitChat: 'Лимит сообщений на сегодня исчерпан. Продолжим завтра 🙂',
+    photoGot: '📥 Фото получено, анализируем ваше лицо…', noFile: 'Не удалось получить фото, отправьте его ещё раз.', bigPhoto: 'Фото слишком большое. Отправьте файл поменьше.',
+    aiBusy: 'Сейчас не получилось ответить, напишите чуть позже.', aiIncomplete: 'Анализ получился неполным, попробуйте ещё раз',
+    badSelfie: p => `😕 ${esc(p.reason || 'Фото не подходит')}\n\nОтправьте другое, более чёткое селфи.`,
+    ctx: p => `Форма лица: ${p.shape}. Волосы: ${p.hair}. ${p.summary}`,
+    analysis: p => `🔍 <b>Результат анализа</b>\n\n👤 Форма лица: <b>${esc(p.an.face_shape_uz)}</b> (точность ${Math.round((p.an.confidence || 0) * 100)}%)\n💇 Волосы: ${esc(p.an.hair?.type || '—')}, ${esc(p.an.hair?.length || '')}, ${esc(p.an.hair?.density || '')}\n\n${esc(p.an.summary_uz)}\n\n<b>4 подходящих вам стиля:</b>\n${p.an.styles.map((s, i) => `${i + 1}. <b>${esc(s.name_uz)}</b> — ${esc(s.why_uz)}`).join('\n')}\n\n🎨 Рисую стили на вашем фото, это займёт 1–2 минуты…`,
+    styleOk: '✅ Проверено AI', styleWarn: '⚠️ Точность может быть невысокой — воспринимайте как ориентир',
+    styleFail: p => `⚠️ Стиль ${p.i} нарисовать не удалось: ${esc(p.msg)}`, jobDone: '✅ Готово! Выберите понравившийся стиль и нажмите кнопку под ним, чтобы найти барбера. Если появятся вопросы — пишите сюда 💬',
+    jobNone: 'К сожалению, изображения не получились. Попробуйте ещё раз чуть позже.', jobErr: p => `⚠️ Ошибка: ${esc(p.msg)}`,
+    newBk: p => `🔔 <b>Новая запись #${p.k.id}</b>\n\n👤 ${esc(p.k.client_name)}\n📞 ${esc(p.k.client_phone)}\n✂️ ${esc(p.k.services)}\n🕐 ${fmt(p.k)} (${p.k.minutes} мин)\n💰 ${money(p.k.total)} сум` + (p.k.note ? `\n💬 ${esc(noteL('ru', p.k.note))}` : ''),
+    bkSent: p => `📨 Заявка на запись отправлена.\n\n💈 <b>${esc(p.b.name)}</b>\n🕐 ${fmt(p.k)}\n✂️ ${esc(p.k.services)}\n💰 ${money(p.k.total)} сум\n\nКак только барбер подтвердит запись, мы сообщим вам.`,
+    stConfirmed: p => `✅ <b>Запись подтверждена!</b>\n\n💈 ${esc(p.b.name)}\n🕐 ${fmt(p.k)}\n📍 ${esc(p.b.address || '')}\n📞 ${esc(p.b.phone)}\n\nНапомним за час до визита.`,
+    stCancelled: p => `❌ К сожалению, барбер отменил вашу запись.\n\n💈 ${esc(p.b.name)} · ${fmt(p.k)}\nВыберите другое время или другого барбера.`,
+    stDone: p => `✔️ Спасибо, что выбрали нас! Оцените визит к <b>${esc(p.b.name)}</b> — кнопкой ниже.`,
+    freed: p => `🔔 <b>Освободилось время!</b>\n💈 ${esc(p.b.name)} · ${p.date.split('-').reverse().join('.')}\nЗаписывайтесь скорее — другие тоже ждут 👇`,
+    clCancelled: p => `❌ Клиент отменил запись (#${p.k.id})\n👤 ${esc(p.k.client_name)} · ${fmt(p.k)}`,
+    clDeleted: p => `❌ Клиент отменил запись (#${p.k.id}) — удалил аккаунт\n${fmt(p.k)}`,
+    brDeleted: p => `❌ К сожалению, аккаунт барбера ${esc(p.name)} удалён, запись отменена (${fmt(p.k)}).`,
+    moved: p => `🔄 <b>Запись перенесена #${p.k.id}</b>\n\n👤 ${esc(p.k.client_name)} · 📞 ${esc(p.k.client_phone)}\n✂️ ${esc(p.k.services)}\n❌ Было: ${fmt(p.k)}\n🕐 Стало: ${fmt(p.nk)}`,
+    movedCl: p => `🔄 Запись перенесена на новое время: <b>${fmt(p.nk)}</b>. Как только барбер подтвердит её снова, мы сообщим вам.`,
+    reply: p => `💬 Ответ на ваш отзыв от <b>${esc(p.b.name)}</b>:\n\n«${esc(p.text)}»`,
+    announce: p => `📣 <b>${esc(p.b.name)}</b>\n${esc(p.text)}`,
+    promoReq: p => `📣 Заявка на рекламу отправлена: <b>${p.days} дн. — ${money(p.price)} сум</b>\n\n💳 ${esc(p.pay || 'Реквизиты пришлёт администратор')}\n\nПосле оплаты администратор включит ТОП, и мы пришлём вам уведомление.`,
+    promoOk: p => `🚀 <b>ТОП включён!</b> Ваш профиль будет показан в самом верху до ${p.until}.`,
+    promoNo: '❌ Заявка на рекламу отклонена. Если есть вопросы, свяжитесь с администратором.',
+    digest: p => `☀️ Доброе утро, <b>${esc(p.name)}</b>!\nНа сегодня записей: <b>${p.n}</b>, первая — в ${hm(p.first)}.`,
+    nudge: p => `💈 В последний раз вы были у <b>${esc(p.bn)}</b> ${p.last}. Пора обновить стрижку? 😉`,
+    remind: p => `⏰ <b>Напоминание:</b> сегодня в ${hm(p.k.start)} у вас запись к ${esc(p.k.bn)}!\n📍 ${esc(p.k.ba || '')}\n📞 ${esc(p.k.bp)}\n🗺 https://maps.google.com/?q=${p.k.lat},${p.k.lng}`,
+    btnRate: '⭐ Оценить',
+    cbNoBooking: 'Запись не найдена', cbCancelled: '❌ Отменено', cbNoPerm: 'Нет доступа', cbAlready: p => `Уже: ${stl('ru', p.s)}`, cbDone: 'Готово',
+  },
 };
 function T(l, key, p) {
-  const v = TX.uz[key];
+  let v = (TX[l] || TX.uz)[key]; if (v == null) v = TX.uz[key];
   return typeof v === 'function' ? v(p || {}) : v;
 }
-// eski (ruscha) klaviaturalarda qolgan tugma matnlari ham taniladi, lekin javob doim o'zbekcha
-const LEGACY_RU = { mFind: '💈 Найти барбера', mBookings: '📅 Мои записи', mNearby: '📍 Барберы рядом', mBarber: '✂️ Присоединиться как барбер', mAI: '✨ AI-стилист', mProfile: '👤 Мой профиль', mNew: '🧹 Новый диалог', mLang: '🌐 Til / Язык' };
-const isMenu = (text, key) => text === TX.uz[key] || text === LEGACY_RU[key];
-const MENU = new Set(Object.keys(TX.uz).filter(k => /^m[A-Z]/.test(k)).flatMap(k => [TX.uz[k], LEGACY_RU[k]]));
+const isMenu = (text, key) => text === TX.uz[key] || text === TX.ru[key];
+const MENU = new Set(Object.keys(TX.uz).filter(k => /^m[A-Z]/.test(k)).flatMap(k => [TX.uz[k], TX.ru[k]]));
 // recipient tilida xabar: kb — tayyor klaviatura yoki l => klaviatura
 async function sayT(env, chat, key, p, kb, hint) {
   const l = await ulang(env, chat, hint);
@@ -295,10 +343,10 @@ const jsonOf = t => { const m = t.match(/\{[\s\S]*\}/); if (!m) throw new Error(
 const CHAT_SYS_BASE = `Siz "Barber Book" ilovasining AI stilistisiz: soch turmagi, soqol, yuz shakliga mos uslub va soch parvarishi bo'yicha mutaxassis.
 Qoidalar: LANGRULE; do'stona, aniq va qisqa (6-8 gapdan oshmasin); kerak bo'lsa 2-3 ta aniq variant bering va nega mos kelishini yuz shakli/soch turiga bog'lab tushuntiring.
 Narx, barber yoki bo'sh vaqtlarni o'ylab topmang — bron uchun foydalanuvchini ilovadagi "Barberlar" va "Xarita" bo'limiga yo'naltiring. Tibbiy tashxis qo'ymang (jiddiy soch/teri muammosida shifokorga murojaat qilishni tavsiya qiling). Mavzudan chetga chiqmang.`;
-const LANG_RULE = { uz: "o'zbek tilida (lotin yozuvi) javob bering" };
+const LANG_RULE = { uz: "o'zbek tilida (lotin yozuvi) javob bering", ru: "FAQAT rus tilida (ruscha, tabiiy va muloyim uslubda; kirill yozuvi) javob bering — foydalanuvchining tili: rus. O'zbekcha yozmang" };
 const chatSys = l => CHAT_SYS_BASE.replace('LANGRULE', LANG_RULE[l] || LANG_RULE.uz);
 // foydalanuvchiga ko'rinadigan matn maydonlari tili (tahlil JSON'i uchun)
-const ANALYZE_LANG = { uz: '' };
+const ANALYZE_LANG = { uz: '', ru: '\n\nOUTPUT LANGUAGE: the user speaks Russian. Write EVERY user-facing string value (reason, face_shape_uz, hair.type, hair.length, hair.density, facial_hair, summary_uz, styles[].name_uz, styles[].why_uz) in natural, fluent Russian (Cyrillic) — NOT Uzbek — despite the "_uz" field-name suffix and the Uzbek hints above (e.g. gender-neutral Russian: "овальное", "прямые", "средняя", "густые", "короткая"). Keep JSON keys, enum values and edit_prompt_en exactly as specified (edit_prompt_en stays English).' };
 
 const ANALYZE_SYS_BASE = `Siz professional stilistsiz. Foydalanuvchi selfi yuboradi. Faqat JSON qaytaring (boshqa matn yo'q):
 {"usable":bool,"reason":"usable=false bo'lsa o'zbekcha sabab (yuz ko'rinmaydi / bir nechta odam / juda qorong'i yoki xira / bosh kiyim sochni yopgan / yuz yon tomondan)",
@@ -361,6 +409,7 @@ function rankStyles(shape, forehead, flen, ht, hl, hd, beard) {
   res.sort((a, b) => b[1] - a[1]);
   const out = []; let fr = 0;
   for (const [k] of res) { if (FRINGE.has(k) && fr >= 2) continue; out.push(k); if (FRINGE.has(k)) fr++; if (out.length === 4) break; }
+  out.more = res.map(r => r[0]).filter(k => !out.includes(k)).slice(0, 6);
   return out;
 }
 const pickKey = (txt, obj, def) => { const t = String(txt || '').toLowerCase(); for (const k of Object.keys(obj)) if (t.includes(k)) return k; return def; };
@@ -376,13 +425,14 @@ async function analyzeFaceCF(env, img, l) {
   const beard = ['stubble', 'beard'].includes(String(j.facial_hair).toLowerCase());
   const fh = pickKey(j.forehead, { high: 1, average: 1, low: 1 }, 'average'), fl = pickKey(j.face_length, { long: 1, average: 1, short: 1 }, 'average'), keys = female ? ['bob', 'layers', 'pixie', 'lob'] : rankStyles(shape, fh, fl, ht, hl, hd, beard);
   const sn = SHAPE_NAME[shape][I];
+  const mkSty = k => ({ name_uz: STY[k][I], why_uz: STY[k][3 + I], edit_prompt_en: STY[k][2] + `, natural uniform ${HC} hair color exactly like the original, no highlights, no streaks, no dye` + (beard ? ', keep the beard unchanged' : '') });
   const HC = pickKey(String(j.hair_color || '').replace('dark brown', 'darkbrown').replace('light brown', 'lightbrown'), { black: 1, darkbrown: 1, lightbrown: 1, brown: 1, blond: 1, red: 1, gray: 1 }, 'darkbrown').replace('darkbrown', 'dark brown').replace('lightbrown', 'light brown');
   return {
     usable: true, gender: female ? 'female' : 'male', face_shape: shape, face_shape_uz: sn, confidence: 0.6,
     hair: { type: HAIR_T[ht][I], length: HAIR_L[hl][I], density: HAIR_D[hd][I] },
     facial_hair: beard ? (ru ? 'есть' : 'bor') : (ru ? 'нет' : "yo'q"),
     summary_uz: ru ? `Форма лица: ${sn}. Волосы: ${HAIR_T[ht][1]}, ${HAIR_L[hl][1]}, ${HAIR_D[hd][1]}. Ниже стили, которые лучше всего сбалансируют ваши пропорции.` : `Yuz shakli: ${sn}. Soch: ${HAIR_T[ht][0]}, ${HAIR_L[hl][0]}, ${HAIR_D[hd][0]}. Quyida yuz nisbatlaringizni eng yaxshi muvozanatlaydigan uslublar.`,
-    styles: keys.map(k => ({ name_uz: STY[k][I], why_uz: STY[k][3 + I], edit_prompt_en: STY[k][2] + `, natural uniform ${HC} hair color exactly like the original, no highlights, no streaks, no dye` + (beard ? ', keep the beard unchanged' : '') })),
+    styles: keys.map(mkSty), more: (keys.more || []).map(mkSty),
   };
 }
 async function analyzeFace(env, img, l) {
@@ -457,6 +507,8 @@ async function runStyleJob(env, job) {
     await run(env, 'INSERT OR REPLACE INTO ai_ctx(tg_id,summary) VALUES(?,?)', chat, T(l, 'ctx', { shape: an.face_shape_uz, hair: `${an.hair?.type}, ${an.hair?.length}, ${an.hair?.density}`, summary: an.summary_uz }));
     await say(env, chat, T(l, 'analysis', { an }));
     const size = h >= w ? '1024x1536' : '1536x1024';
+    await aiPhotoTable(env);
+    await run(env, 'INSERT OR REPLACE INTO ai_photo(tg_id,file_id,w,h,more,at) VALUES(?,?,?,?,?,?)', chat, job.file_id || null, w, h, JSON.stringify(an.more || []), Date.now());
     let okc = 0; const errs = [];
     await Promise.allSettled(an.styles.map(async (s, i) => {
       try {
@@ -469,13 +521,28 @@ async function runStyleJob(env, job) {
     if (okc) for (const [i, msg] of errs) await say(env, chat, T(l, 'styleFail', { i, msg }));
     else if (errs.length) await say(env, chat, l === 'ru' ? 'Не удалось нарисовать варианты: модель генерации сейчас недоступна. Анализ и советы выше остаются в силе — покажите их барберу.' : "Rasmda chizish hozircha ishlamadi: rasm modeli mavjud emas. Yuqoridagi tahlil va tavsiyalar kuchda — barberga ko'rsating.");
     await say(env, chat, T(l, okc ? 'jobDone' : 'jobNone'));
+    if (okc && an.more?.length) {
+      const rows = []; an.more.forEach((m, i) => { if (i % 2 === 0) rows.push([]); rows[rows.length - 1].push({ text: m.name_uz.slice(0, 28), callback_data: `ps:${i}` }); });
+      await say(env, chat, l === 'ru' ? '✨ <b>Хотите примерить другой стиль?</b>\nНажмите — нарисую его на вашем фото, лицо останется прежним.' : "✨ <b>Boshqa uslubni sinab ko'rmoqchimisiz?</b>\nTugmani bosing — o'sha uslubni sizning rasmingizda chizaman, yuz o'zgarmaydi.", ikb(rows));
+    }
   } catch (e) { await say(env, chat, T(l, 'jobErr', { msg: String(e.message).slice(0, 150) })); }
+}
+
+let aiPhotoMig = null;
+const aiPhotoTable = env => aiPhotoMig || (aiPhotoMig = env.DB.prepare('CREATE TABLE IF NOT EXISTS ai_photo(tg_id INTEGER PRIMARY KEY, file_id TEXT, w INTEGER, h INTEGER, more TEXT, at INTEGER)').run().then(() => 1, e => { aiPhotoMig = null; throw e; }));
+// Bitta tanlangan uslubni sinash (Durable Object alarmi ichida)
+async function runOneStyle(env, job) {
+  const { chat, img, w, h, style, origin } = job, l = job.lang === 'ru' ? 'ru' : 'uz';
+  try {
+    const r = await genStyle(env, img, style.edit_prompt_en, h >= w ? '1024x1536' : '1536x1024');
+    await sendPhoto(env, chat, r.image, `<b>${esc(style.name_uz)}</b>\n${esc(style.why_uz)}\n\n${r.verified ? T(l, 'styleOk') : T(l, 'styleWarn')}`, ikb([[{ text: T(l, 'btnStyle'), web_app: wa(origin, `?style=${encodeURIComponent(style.name_uz)}`) }]]));
+  } catch (e) { await say(env, chat, T(l, 'styleFail', { i: '', msg: String(e.message).slice(0, 120) })); }
 }
 
 export class StyleJob {
   constructor(state, env) { this.state = state; this.env = env; }
   async fetch(req) { await this.state.storage.put('job', await req.json()); await this.state.storage.setAlarm(Date.now() + 100); return new Response('ok'); }
-  async alarm() { const job = await this.state.storage.get('job'); if (!job) return; await this.state.storage.delete('job'); await runStyleJob(this.env, job); }
+  async alarm() { const job = await this.state.storage.get('job'); if (!job) return; await this.state.storage.delete('job'); await (job.kind === 'one' ? runOneStyle : runStyleJob)(this.env, job); }
 }
 
 async function aiPhoto(env, m, origin, l) {
@@ -490,7 +557,7 @@ async function aiPhoto(env, m, origin, l) {
   if (buf.length > 3_000_000) return say(env, chat, T(l, 'bigPhoto'));
   let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
   const stub = env.JOB.get(env.JOB.newUniqueId());
-  await stub.fetch('https://job/run', { method: 'POST', body: JSON.stringify({ chat, img: btoa(bin), w: ph.width, h: ph.height, origin, lang: l }) });
+  await stub.fetch('https://job/run', { method: 'POST', body: JSON.stringify({ chat, img: btoa(bin), w: ph.width, h: ph.height, origin, lang: l, file_id: ph.file_id }) });
 }
 
 async function aiText(env, m, l) {
@@ -857,7 +924,8 @@ const mainKb = (o, l) => ({ resize_keyboard: true, keyboard: [
   [{ text: T(l, 'mFind'), web_app: wa(o) }],
   [{ text: T(l, 'mNearby'), request_location: true }, { text: T(l, 'mBookings') }],
   [{ text: T(l, 'mAI') }, { text: T(l, 'mProfile'), web_app: wa(o, '?tab=profile') }],
-  [{ text: T(l, 'mBarber'), web_app: wa(o, '?tab=profile') }]] });
+  [{ text: T(l, 'mBarber'), web_app: wa(o, '?tab=profile') }, { text: T(l, 'mLang') }]] });
+const langKb = () => ikb([[{ text: "🇺🇿 O'zbekcha", callback_data: 'lg:uz' }, { text: '🇷🇺 Русский', callback_data: 'lg:ru' }]]);
 
 async function myBookings(env, chat, o, l) {
   const rows = await q(env, "SELECT k.*, b.name bn FROM bookings k JOIN barbers b ON b.id=k.barber_id WHERE client_id=? AND status IN ('pending','confirmed') AND date>=? ORDER BY date,start", chat, nowT().date);
@@ -880,7 +948,7 @@ async function onMessage(env, m, o) {
     if (b && b.active) return say(env, chat, T(l, 'barberCard', { b }), ikb([[{ text: T(l, 'btnBook'), web_app: wa(o, `?barber=${b.id}`) }]]));
   }
   if (m.photo) return aiPhoto(env, m, o, l);
-  if (isMenu(text, 'mLang') || /^\/(til|lang)(@\w+)?(\s|$)/.test(text)) return say(env, chat, T(l, 'langMenu'), mainKb(o, l)); // bot faqat o'zbekcha: eski tugma klaviaturani yangilaydi
+  if (isMenu(text, 'mLang') || /^\/(til|lang)(@\w+)?(\s|$)/.test(text)) return say(env, chat, T('uz', 'langPick'), langKb());
   if (isMenu(text, 'mAI') || text.startsWith('/ai') || text === '/start ai') return say(env, chat, T(l, 'aiIntro'));
   if (isMenu(text, 'mNew')) { await run(env, 'DELETE FROM ai_chat WHERE tg_id=?', chat); await run(env, 'DELETE FROM ai_ctx WHERE tg_id=?', chat); return say(env, chat, T(l, 'chatCleared')); }
   if (text.startsWith('/start')) return say(env, chat, T(l, 'welcome'), mainKb(o, l));
@@ -908,7 +976,26 @@ async function onMessage(env, m, o) {
 async function onCallback(env, c, o) {
   const [kind, a, id] = c.data.split(':'), uid = c.from.id, ack = (text, alert) => tg(env, 'answerCallbackQuery', { callback_query_id: c.id, text, show_alert: !!alert });
   const finish = label => tg(env, 'editMessageText', { chat_id: c.message.chat.id, message_id: c.message.message_id, text: `${c.message.text}\n\n${label}` });
-  const l = 'uz';
+  if (kind === 'lg') {
+    const l = a === 'ru' ? 'ru' : 'uz';
+    await setUserLang(env, c.from, l);
+    await ack(T(l, 'langSet'));
+    await tg(env, 'editMessageText', { chat_id: c.message.chat.id, message_id: c.message.message_id, text: T(l, 'langSet') });
+    return say(env, c.message.chat.id, T(l, 'langMenu'), mainKb(o || ORIGIN, l));
+  }
+  const l = kind === 'pr' ? 'uz' : await ulang(env, uid, c.from.language_code); // 'pr' — admin oqimi (o'zbekcha)
+  if (kind === 'ps') {
+    await aiPhotoTable(env);
+    const row = await one(env, 'SELECT * FROM ai_photo WHERE tg_id=?', uid), more = row ? JSON.parse(row.more || '[]') : [], st = more[+a];
+    if (!row || !row.file_id || !st) return ack(l === 'ru' ? 'Отправьте селфи заново' : 'Selfini qayta yuboring', true);
+    if (!(await aiLimit(env, uid, 'style', 20))) return ack(l === 'ru' ? 'Лимит на сегодня исчерпан' : "Bugungi limit tugadi", true);
+    const f = await tg(env, 'getFile', { file_id: row.file_id });
+    if (!f?.ok) return ack(l === 'ru' ? 'Фото недоступно, отправьте заново' : "Rasm topilmadi, qayta yuboring", true);
+    const buf = new Uint8Array(await (await fetch(`${env.TG_API || 'https://api.telegram.org'}/file/bot${env.BOT_TOKEN}/${f.result.file_path}`)).arrayBuffer());
+    let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    await env.JOB.get(env.JOB.newUniqueId()).fetch('https://job/run', { method: 'POST', body: JSON.stringify({ kind: 'one', chat: uid, img: btoa(bin), w: row.w, h: row.h, style: st, origin: o, lang: l }) });
+    return ack(l === 'ru' ? `Рисую: ${st.name_uz}… ~1 мин` : `Chizilmoqda: ${st.name_uz}… ~1 daqiqa`);
+  }
   if (kind === 'cl') {
     const k = await one(env, 'SELECT * FROM bookings WHERE id=? AND client_id=?', +a, uid);
     if (!k || !['pending', 'confirmed'].includes(k.status)) return ack(T(l, 'cbNoBooking'), true);
@@ -1449,6 +1536,7 @@ async function roadsRoute(env, url, ctx, user) {
 }
 
 /* ---------- kirish nuqtasi ---------- */
+
 
 
 export default {
