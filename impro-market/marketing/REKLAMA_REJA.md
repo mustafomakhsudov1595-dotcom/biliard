@@ -1,6 +1,6 @@
 # IMPRO MARKET — reklama videosi: strategiya, ssenariy, ovoz promptlari
 
-Video: `impro_market_reklama.mp4` — 1080×1920 (9:16), 30 fps, 57 soniya, H.264.
+Video: `impro_market_reklama.mp4` — 1080×1920 (9:16), 30 fps, 56 soniya, H.264.
 Platformalar: Telegram, Instagram Reels, YouTube Shorts, TikTok.
 Videodagi barcha ekranlar saytning haqiqiy interfeysidan olingan (demo ma'lumotlar bilan). Hech qanday to'qima raqam yoki statistika yo'q.
 

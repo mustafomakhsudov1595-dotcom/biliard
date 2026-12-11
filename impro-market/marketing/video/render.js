@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
-const FPS = 30, DUR = 57, N = FPS * DUR, WORKERS = 4;
+const FPS = 30, DUR = 56, N = FPS * DUR, WORKERS = 4;
 const OUT = path.join(__dirname, 'frames');
 fs.mkdirSync(OUT, { recursive: true });
 (async () => {
